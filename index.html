@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta
+      name="description"
+      content="Explore five concept footwear designs in the NASOLE interactive 3D showroom by Nas."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NASOLE Studio" />
+    <meta property="og:title" content="NASOLE® — Beyond the surface" />
+    <meta
+      property="og:description"
+      content="Interactive 3D footwear showroom with 6-layer exploded inspection, Bespoke Lab customizer, X-Ray cutaway, Clay sculpt and AR preview."
+    />
+    <meta property="og:image" content="/assets/thumbnails/velocity-x.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NASOLE® — Beyond the surface" />
+    <meta
+      name="twitter:description"
+      content="Interactive 3D footwear showroom by Nas with Bespoke Lab, X-Ray cutaway, Clay sculpt and AR preview."
+    />
+    <meta name="twitter:image" content="/assets/thumbnails/velocity-x.webp" />
+    <link rel="icon" href="/nasole.svg" type="image/svg+xml" />
+    <title>NASOLE® — Beyond the surface</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "NASOLE Studio Concept Footwear Collection",
+        "itemListElement": [
+          {
+            "@type": "Product",
+            "position": 1,
+            "name": "NASOLE Velocity X",
+            "category": "Performance Running",
+            "image": "/assets/thumbnails/velocity-x.webp",
+            "offers": { "@type": "Offer", "priceCurrency": "USD", "price": "149.00" }
+          },
+          {
+            "@type": "Product",
+            "position": 2,
+            "name": "NASOLE Court 01",
+            "category": "Basketball",
+            "image": "/assets/thumbnails/court-01.webp",
+            "offers": { "@type": "Offer", "priceCurrency": "USD", "price": "169.00" }
+          },
+          {
+            "@type": "Product",
+            "position": 3,
+            "name": "NASOLE Street 90",
+            "category": "Lifestyle Sneaker",
+            "image": "/assets/thumbnails/street-90.webp",
+            "offers": { "@type": "Offer", "priceCurrency": "USD", "price": "129.00" }
+          },
+          {
+            "@type": "Product",
+            "position": 4,
+            "name": "NASOLE Drift",
+            "category": "Slide",
+            "image": "/assets/thumbnails/drift.webp",
+            "offers": { "@type": "Offer", "priceCurrency": "USD", "price": "69.00" }
+          },
+          {
+            "@type": "Product",
+            "position": 5,
+            "name": "NASOLE Terrain",
+            "category": "Outdoor Boot",
+            "image": "/assets/thumbnails/terrain.webp",
+            "offers": { "@type": "Offer", "priceCurrency": "USD", "price": "199.00" }
+          }
+        ]
+      }
+    </script>
+    <style>
+      html {
+        background: #0a0a0a;
+        color: #edede8;
+      }
+      .intro-pending body,
+      .intro-pending #hero,
+      .intro-pending #rail,
+      .intro-pending #poster,
+      .intro-pending #swipe {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .intro-pending #home {
+        --intro-light: 0.2;
+      }
+    </style>
+    <script>
+      if (
+        !location.hash &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        window.WebGL2RenderingContext
+      ) {
+        document.documentElement.classList.add('intro-pending')
+        setTimeout(() => document.documentElement.classList.remove('intro-pending'), 4000)
+      }
+    </script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></symbol>
+      <symbol id="diag" viewBox="0 0 24 24"><path d="M4 20 20 4M5 4h15v15" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M4 4l16 16M4 20 20 4" /></symbol>
+      <symbol id="bag" viewBox="0 0 24 24">
+        <path d="M3.3 7.5h17.4l.9 14H2.4l.9-14ZM8 9V6a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M2 8h20M2 16h20" /></symbol>
+      <symbol id="layers-icon" viewBox="0 0 24 24">
+        <path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" /></symbol>
+      <symbol id="target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="heart" viewBox="0 0 24 24">
+        <path
+          d="M12 20.4 4.8 13.5a4.8 4.8 0 0 1 6.8-6.8L12 7.1l.4-.4a4.8 4.8 0 0 1 6.8 6.8L12 20.4Z"
+        />
+      </symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.8-3.8" />
+      </symbol>
+    </svg>
+    <header>
+      <a href="#home" class="logo" aria-label="NASOLE home">NASOLE<span>.</span><sup>®</sup></a>
+      <nav id="navigation" aria-label="Primary">
+        <a href="#collection" data-i18n="navCollection">Collection</a>
+        <a href="#fit-finder" data-i18n="navFitFinder">Fit Finder</a>
+        <a href="#builds" data-i18n="navBuilds">Builds</a>
+        <a href="#drops" data-i18n="navDrops">Drops</a>
+        <a href="#care" data-i18n="navCare">Care</a>
+        <a href="#technology" data-tech data-i18n="navTechnology">Technology</a>
+        <a href="#about" data-i18n="navAbout">About</a>
+      </nav>
+      <div class="actions">
+        <button id="search-open" aria-label="Quick search (Ctrl+K)" title="Search (Ctrl+K)">
+          <svg aria-hidden="true"><use href="#search" /></svg><kbd class="micro">Ctrl K</kbd>
+        </button>
+        <button id="lang" class="micro" aria-label="Switch language to Vietnamese" title="EN / VI">
+          EN
+        </button>
+        <button id="sound" aria-pressed="false" aria-label="Enable sound">
+          <i class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></i
+          ><span>Sound off</span>
+        </button>
+        <button id="cart" aria-label="Shopping cart, 0 items">
+          <svg><use href="#bag" /></svg><span id="count">0</span>
+        </button>
+        <button id="toggle" aria-label="Menu" aria-controls="navigation" aria-expanded="false">
+          <svg><use href="#menu" /></svg>
+        </button>
+      </div>
+    </header>
+    <div id="status" class="sr-only" role="status" aria-live="polite"></div>
+    <main>
+      <section id="home" aria-label="Footwear showroom">
+        <div class="stage">
+          <canvas
+            id="showroom"
+            aria-label="3D footwear showroom. Drag to rotate the collection or use arrow keys."
+          ></canvas>
+          <button id="poster" aria-label="Inspect featured product">
+            <img src="/assets/thumbnails/velocity-x.webp" alt="NASOLE Velocity X" />
+          </button>
+          <div id="pins"></div>
+        </div>
+        <div class="shade"></div>
+        <div id="hero">
+          <div class="kicker">
+            <i class="slashes"></i><span data-i18n="heroKicker">Interactive showroom</span>
+          </div>
+          <h1>
+            <span>Beyond</span><span>The surface<em>.</em></span>
+          </h1>
+          <p data-i18n="heroSubtitle" data-i18n-html="true">
+            Engineered for movement.<br />Designed to be explored.
+          </p>
+          <div class="hero-links">
+            <button class="primary" id="inspect">
+              <span>Inspect Velocity X</span><svg><use href="#diag" /></svg>
+            </button>
+            <a href="#collection" id="view-all"
+              ><span data-i18n="viewAll">View all 5</span> <svg><use href="#arrow" /></svg
+            ></a>
+          </div>
+        </div>
+        <button id="skip" hidden data-i18n="skipIntro">Skip intro</button>
+        <button id="replay" class="micro" hidden aria-label="Replay 3D intro">
+          <svg aria-hidden="true"><use href="#reset-icon" /></svg
+          ><span data-i18n="replayIntro">Replay intro</span>
+        </button>
+        <div id="intro-hud" class="micro" hidden aria-hidden="true">
+          <span class="intro-tag"><i class="slashes"></i><span>Beyond the surface</span></span>
+          <span id="intro-readout">06 LAYERS · 90%</span>
+        </div>
+        <span id="loading" class="micro" role="status"></span>
+        <span id="swipe" class="micro" data-i18n="swipeHint">↔ Swipe to rotate</span>
+        <div id="rail">
+          <div class="controls">
+            <button id="prev" class="circle" aria-label="Previous product">
+              <svg class="flip"><use href="#arrow" /></svg>
+            </button>
+            <button id="next" class="circle" aria-label="Next product">
+              <svg><use href="#arrow" /></svg>
+            </button>
+            <div class="sequence">
+              <span id="number">01</span>
+              <div id="index" aria-label="Product index"></div>
+              <span id="total">05</span>
+            </div>
+          </div>
+          <span class="drag micro"
+            ><svg viewBox="0 0 48 24" aria-hidden="true">
+              <path d="M9 8 5 12l4 4m-4-4h10m24-4 4 4-4 4m4-4H33" />
+              <rect x="18" y="2.5" width="12" height="19" rx="6" />
+              <path d="M24 6v4" /></svg
+            ><span data-i18n="dragHint">Drag to rotate</span></span
+          >
+          <button id="featured" aria-label="Inspect featured product">
+            <span class="active-name" aria-live="polite"
+              ><span id="category" class="micro"></span><strong id="name"></strong
+            ></span>
+            <span class="featured-meta"
+              ><span id="price"></span
+              ><span class="mini-inspect"
+                >Inspect <svg aria-hidden="true"><use href="#diag" /></svg></span></span
+            ><span class="circle"
+              ><svg><use href="#diag" /></svg
+            ></span>
+          </button>
+        </div>
+        <div id="inspector" hidden>
+          <div id="worktop">
+            <button class="back" id="back" aria-label="Back to collection">
+              <svg class="flip"><use href="#arrow" /></svg><span data-i18n="back">Back</span>
+            </button>
+            <div id="compare" aria-label="Compare shoes">
+              <button id="compare-prev" aria-label="Inspect previous shoe">
+                <svg class="flip"><use href="#arrow" /></svg></button
+              ><span id="position"></span
+              ><button id="compare-next" aria-label="Inspect next shoe">
+                <svg><use href="#arrow" /></svg>
+              </button>
+            </div>
+            <div id="tools">
+              <button id="features" aria-pressed="false" aria-controls="technology">
+                <svg><use href="#target" /></svg><b data-i18n="technology">Technology</b>
+              </button>
+              <button
+                id="explode"
+                aria-label="Exploded view"
+                aria-pressed="false"
+                aria-controls="separation"
+              >
+                <svg><use href="#layers-icon" /></svg><b data-i18n="explodedView">Exploded</b
+                ><span data-i18n="explodedTail"> view</span>
+              </button>
+            </div>
+            <button id="compact-cart" aria-label="Shopping cart">
+              <svg><use href="#bag" /></svg><span id="compact-count">0</span>
+            </button>
+          </div>
+          <div id="perf-hud" class="micro" hidden aria-hidden="true"></div>
+          <div id="hud">
+            <span id="angles" class="micro">AZ 000° · EL +00°</span>
+            <div
+              id="presets"
+              role="group"
+              aria-label="Camera views. Keys 1 through 6 or arrow keys to rotate."
+            ></div>
+            <button id="reset" title="Reset camera (0)" aria-label="Reset camera" aria-keyshortcuts="0">
+              <svg><use href="#reset-icon" /></svg>
+            </button>
+          </div>
+          <aside id="details" aria-label="Product information" tabindex="-1"></aside>
+        </div>
+      </section>
+      <section id="collection" aria-labelledby="collection-title">
+        <div class="section-heading">
+          <div>
+            <div class="kicker"><i class="slashes"></i>NASOLE. &nbsp; / &nbsp; 01–05</div>
+            <h2 id="collection-title"><span data-i18n="collectionTitle">Collection</span><em>.</em></h2>
+          </div>
+          <div class="section-meta">
+            <p class="section-note" data-i18n="collectionNote" data-i18n-html="true">
+              Five silhouettes. Fifteen colorways.<br />Select a pair to inspect its construction.
+            </p>
+            <button id="open-compare" class="outline-btn" data-i18n="compareModels">
+              Compare models
+            </button>
+          </div>
+        </div>
+        <div id="collection-bar"></div>
+        <div id="grid"></div>
+        <div id="grid-empty" hidden>
+          <p data-i18n="emptyFilter">No models match the active filters.</p>
+          <button id="reset-filters" class="outline-btn" data-i18n="resetFilters">
+            Reset filters
+          </button>
+        </div>
+      </section>
+      <section id="fit-finder" aria-labelledby="fit-title">
+        <div class="section-heading">
+          <div>
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="fitKicker">NASOLE LAB / 04-STEP ADVISOR</span>
+            </div>
+            <h2 id="fit-title"><span data-i18n="fitTitle">Fit Finder</span><em>.</em></h2>
+          </div>
+          <p class="section-note" data-i18n="fitNoteSub">
+            Answer four quick prompts to score every silhouette across five studio performance metrics.
+          </p>
+        </div>
+        <div id="fit-shell"></div>
+      </section>
+      <section id="builds" aria-labelledby="builds-title">
+        <div class="section-heading">
+          <div>
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="buildsKicker">BESPOKE ARCHIVE / CUSTOM 3D</span>
+            </div>
+            <h2 id="builds-title"><span data-i18n="buildsTitle">Studio Builds</span><em>.</em></h2>
+          </div>
+          <p class="section-note" data-i18n="buildsSub">
+            Curated Bespoke Lab editions and your own saved builds — load any colorway live into the 3D inspector.
+          </p>
+        </div>
+        <div id="builds-filters" role="group" aria-label="Filter studio builds"></div>
+        <div id="builds-grid"></div>
+      </section>
+      <section id="drops" aria-labelledby="drops-title">
+        <div class="section-heading">
+          <div>
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="dropsKicker">RELEASE CALENDAR / LIMITED</span>
+            </div>
+            <h2 id="drops-title"><span data-i18n="dropsTitle">Drops &amp; Lookbook</span><em>.</em></h2>
+          </div>
+          <p class="section-note" data-i18n="dropsSub">
+            Upcoming numbered studio prototypes with live countdowns and editorial styling cards.
+          </p>
+        </div>
+        <div id="drops-stage"></div>
+        <div class="lookbook-head">
+          <div class="kicker"><i class="slashes"></i><span data-i18n="dropsLookbookTitle">Editorial Lookbook</span></div>
+        </div>
+        <div id="lookbook-grid"></div>
+      </section>
+      <section id="about" aria-labelledby="studio-title">
+        <div class="kicker">
+          <i class="slashes"></i><span data-i18n="studioKicker">Studio materials dossier</span>
+        </div>
+        <h2 id="studio-title"><span data-i18n="aboutTitle">Built to move</span><em>.</em></h2>
+        <div class="dossier">
+          <article>
+            <h3><em>01</em> <span data-i18n="dossier1Title">Last &amp; ergonomics</span></h3>
+            <p data-i18n="dossier1Body">
+              The last gives each shoe its shape. Velocity X curves up at the toe. Court 01 uses a
+              flatter base and a higher collar.
+            </p>
+          </article>
+          <article>
+            <h3><em>02</em> <span data-i18n="dossier2Title">Layered architecture</span></h3>
+            <p data-i18n="dossier2Body">
+              Peel back the upper and footbed to see how foam, a woven carbon plate and rubber tread fit
+              together.
+            </p>
+          </article>
+          <article>
+            <h3><em>03</em> <span data-i18n="dossier3Title">Concept studio</span></h3>
+            <p data-i18n="dossier3Body">
+              NASOLE is a concept footwear studio by Nas. We use digital prototypes to explore how changing a
+              material changes the feel of a silhouette.
+            </p>
+          </article>
+        </div>
+        <div id="samples">
+          <canvas id="sample" width="960" height="400" aria-label="Material sample"></canvas>
+          <div>
+            <div id="textures" aria-label="Material samples"></div>
+            <p id="sample-info" aria-live="polite"></p>
+            <div class="sample-footer">
+              <button id="sample-link" class="sample-link"></button>
+              <span class="sample-hint micro" data-i18n="loupeHint">Hover sample · 2.4× loupe</span>
+            </div>
+          </div>
+        </div>
+        <div class="closing">
+          <p data-i18n="closingLine">Find the pair that moves with you.</p>
+          <a href="#collection" class="primary"
+            ><span data-i18n="exploreCollection">Explore the collection</span>
+            <svg><use href="#diag" /></svg
+          ></a>
+        </div>
+      </section>
+      <section id="care" aria-labelledby="care-title">
+        <div class="section-heading">
+          <div>
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="careKicker">JOURNAL / CARE &amp; SUPPORT</span>
+            </div>
+            <h2 id="care-title"><span data-i18n="careTitle">Journal &amp; Care</span><em>.</em></h2>
+          </div>
+          <p class="section-note" data-i18n="careSub">
+            Cleaning protocols for all four NASOLE materials, concept studio policies and quick answers.
+          </p>
+        </div>
+        <div id="care-grid"></div>
+        <div class="care-subhead">
+          <span class="kicker"><i class="slashes"></i><span data-i18n="carePoliciesTitle">Studio Standards</span></span>
+        </div>
+        <div id="policy-strip"></div>
+        <div class="faq-block">
+          <div class="faq-head">
+            <h3 data-i18n="careFaqTitle">Frequently Asked Questions</h3>
+            <input
+              type="search"
+              id="faq-search"
+              placeholder="Filter questions (e.g. AR, size, X-Ray, knit, NASOLE10)..."
+              aria-label="Filter FAQ questions"
+            />
+          </div>
+          <div id="faq-list"></div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="logo" href="#home" aria-label="NASOLE home">NASOLE<span>.</span><sup>®</sup></a>
+      <span data-i18n="footerNote"
+        >NASOLE is a concept 3D footwear studio by Nas. All products, prices and specifications are for
+        demonstration.</span
+      >
+      <nav aria-label="Footer">
+        <a href="#collection" data-i18n="navCollection">Collection</a
+        ><a href="#fit-finder" data-i18n="navFitFinder">Fit Finder</a
+        ><a href="#builds" data-i18n="navBuilds">Builds</a
+        ><a href="#drops" data-i18n="navDrops">Drops</a
+        ><a href="#care" data-i18n="navCare">Care</a
+        ><a href="#technology" data-tech data-i18n="navTechnology">Technology</a
+        ><a href="#home" data-i18n="backToTop">Back to top ↑</a>
+      </nav>
+    </footer>
+    <dialog id="drawer" aria-label="Shopping cart">
+      <div class="drawer-header">
+        <div>
+          <span class="micro" id="cart-note"></span>
+          <h2 id="drawer-title" tabindex="-1">Your cart<em>.</em></h2>
+        </div>
+        <button id="dismiss" class="circle" aria-label="Close cart" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="drawer-tabs" role="tablist" aria-label="Studio drawer views"></div>
+      <div id="items"></div>
+      <div id="cart-status" class="sr-only" role="status"></div>
+      <div id="undo" hidden><span id="removed"></span><button id="restore">Undo</button></div>
+      <div id="subtotal"></div>
+      <button class="primary" id="continue"></button>
+    </dialog>
+    <dialog id="compare-dialog" aria-labelledby="compare-title">
+      <div class="compare-head">
+        <div>
+          <span class="micro" data-i18n="compareSub">NASOLE STUDIO / SIDE-BY-SIDE</span>
+          <h2 id="compare-title"><span data-i18n="compareHeading">Compare models</span><em>.</em></h2>
+        </div>
+        <button id="compare-close" class="circle" aria-label="Close comparison" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="compare-body"></div>
+    </dialog>
+    <dialog id="ar-dialog" aria-labelledby="ar-title">
+      <div class="compare-head">
+        <div>
+          <span class="micro" data-i18n="arSub">NASOLE STUDIO / AUGMENTED REALITY</span>
+          <h2 id="ar-title"><span data-i18n="arHeading">View in AR</span><em>.</em></h2>
+        </div>
+        <button id="ar-close" class="circle" aria-label="Close AR preview" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="ar-body"></div>
+    </dialog>
+    <dialog id="search-dialog" aria-labelledby="search-title">
+      <div class="search-head">
+        <div class="search-input-wrap">
+          <svg aria-hidden="true"><use href="#search" /></svg>
+          <input
+            type="search"
+            id="search-input"
+            autocomplete="off"
+            placeholder="Search shoes, EU 42, Obsidian, X-Ray, AR, Drops..."
+            aria-label="Quick search"
+          />
+          <h2 id="search-title" class="sr-only" data-i18n="searchHeading">Quick search</h2>
+        </div>
+        <button id="search-close" class="circle" aria-label="Close search">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="search-results" role="listbox" aria-label="Search results"></div>
+      <div class="search-foot micro" data-i18n="searchHint">↑↓ Navigate · ↵ Open · Esc Close</div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
