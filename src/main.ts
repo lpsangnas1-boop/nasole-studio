@@ -629,8 +629,25 @@ new IntersectionObserver(([e]) => {
     last = 0
   }
 }).observe(home)
+/** By then the browser has jumped to the linked section, or to the old position on a reload. */
+const arrived = new Promise<void>((resolve) => {
+  const settle = () =>
+    setTimeout(() => {
+      document.documentElement.classList.add('smooth')
+      resolve()
+    }, 50)
+  if (document.readyState === 'complete') settle()
+  else window.addEventListener('load', settle, { once: true })
+})
+/** Only a reload or history visit has a position to return to. */
+async function scrollRestored() {
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (visit && visit.type !== 'navigate') await arrived
+}
+/** Closing a shoe or using the logo leaves #home in the address, which is still the showroom. */
 function shouldIntroduce() {
-  return !reduced.matches && !scrollY && !location.hash
+  const home = !location.hash || location.hash === '#home'
+  return !reduced.matches && home && scrollY < innerHeight / 2
 }
 function runIntro(withAudio = false) {
   if (!app) return
@@ -732,6 +749,8 @@ async function init() {
         el('loading').textContent = 'Built-in models'
       })
       if (shouldIntroduce()) {
+        // A small offset from a reload or an early scroll must not cancel the intro.
+        window.scrollTo({ top: 0, behavior: 'instant' })
         state.go('INTRO')
         runIntro(false)
       } else {
@@ -743,6 +762,7 @@ async function init() {
       requestAnimationFrame(frame)
     }
     await scene.prepare()
+    await scrollRestored()
     begin?.()
   } catch (e) {
     console.warn('Using image gallery', e)

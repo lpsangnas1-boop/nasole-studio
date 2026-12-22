@@ -2,13 +2,13 @@ import { products, num, money, type Hotspot, type Layer, type Product, type Slot
 import {
   applyZoneColor,
   cloneCustom,
-  encodeCustomColors,
   studioPigments,
   zonesFor,
   type ZoneId,
 } from '../core/bespoke'
 import { layerCopy, productCopy, t } from '../core/i18n'
 import type { QualityTier } from '../core/quality'
+import { shareUrl } from '../core/share'
 import type { StudioMode } from '../world/StudioMode'
 import { el, icon, announce, scrollPanelTo } from './dom'
 import { builds, cart, showCart, syncDrawerCounts, wishlist } from './CartDrawer'
@@ -101,6 +101,7 @@ export function details(
           <button id="snapshot" title="Download studio PNG snapshot">${t('snapshot')}</button>
           <button id="open-dual-compare" title="Compare two models side by side">${t('compare2')}</button>
           <button id="open-ar" title="View in AR or download GLB">${t('arBtn')}</button>
+          <button id="share-shoe" title="Share a link to this shoe">${t('shareBtn')}</button>
           <button id="save-wish" aria-pressed="${isSaved()}" title="Save to wishlist">
             <svg aria-hidden="true"><use href="#heart" /></svg><span>${isSaved() ? t('savedWish') : t('saveWish')}</span>
           </button>
@@ -117,6 +118,7 @@ export function details(
         <div class="studio-utils">
           <button id="open-dual-compare" title="Compare two models side by side">${t('compare2')}</button>
           <button id="open-ar" title="View in AR or download GLB">${t('arBtn')}</button>
+          <button id="share-shoe" title="Share a link to this shoe">${t('shareBtn')}</button>
           <button id="save-wish" aria-pressed="${isSaved()}" title="Save to wishlist">
             <svg aria-hidden="true"><use href="#heart" /></svg><span>${isSaved() ? t('savedWish') : t('saveWish')}</span>
           </button>
@@ -225,6 +227,27 @@ export function details(
   el('open-dual-compare').onclick = () => {
     click(450)
     actions.compare()
+  }
+  el('share-shoe').onclick = async () => {
+    const btn = el('share-shoe')
+    const url = shareUrl(p.slug, customPalette)
+    click(620)
+    try {
+      // Phones have a useful share sheet. Elsewhere a copied link is quicker.
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: p.name, text: copy.description, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      btn.textContent = t('linkCopied')
+      announce('Link copied.')
+      setTimeout(() => {
+        if (btn.isConnected) btn.textContent = t('shareBtn')
+      }, 1500)
+    } catch (e) {
+      // Closing the share sheet is not a failure.
+      if ((e as Error).name !== 'AbortError') window.prompt(t('shareBtn'), url)
+    }
   }
   el('open-ar').onclick = () => {
     click(470)
@@ -449,8 +472,7 @@ export function details(
     }
     el('custom-share').onclick = () => {
       const palette = currentPalette()
-      const shareHash = `#shoe/${p.slug}?b=${encodeCustomColors(palette)}`
-      const fullUrl = new URL(shareHash, location.href).href
+      const fullUrl = shareUrl(p.slug, palette)
       customPalette = cloneCustom(palette)
       actions.custom(i, customPalette)
       update()

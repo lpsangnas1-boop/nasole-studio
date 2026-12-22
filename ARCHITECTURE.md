@@ -37,6 +37,11 @@ Position is tracked in continuous product steps. The shelf converts each step to
 - `ProductControls` separates verified groups using their saved origins and offsets. Hidden shank and core inserts appear during separation. Each procedural layer owns its tint, with shared texture maps. Selecting a layer attenuates the others. Procedural shoes change color behind a light front that travels from toe to heel. Supplied GLBs and the software path blend by layer, spaced by 45 ms.
 - `Sizing.ts` maps the EU stock keys to the requested display units. The cart always persists EU values. Its dialog checks the clicked element and pointer coordinates before a backdrop dismissal. The undo state and simulated receipt stay local to the open drawer.
 
+## Sharing and AR
+
+- `scripts/share-pages.ts` copies the built page to `/shoe/<slug>/` with metadata for that shoe. The copy first moves to the matching `#shoe` address, so the app keeps a single router. `shareUrl` builds these links, and a custom build follows as `#b=`.
+- `scripts/usd-scene.js` writes USD for Quick Look. It draws each shoe from 90 directions to keep only the visible sides of its faces, then groups faces by occlusion, since the preview material has no vertex tint. `scripts/usdz.mjs` packs the result. AR models use the first colorway at life size.
+
 ## Rendering budget
 
 - The GPU path uses Three.js physical shoe materials with sheen or clearcoat and separate roughness and normal maps. PMREM filters an original five-panel studio environment, with RoomEnvironment as a fallback. Directional lights, hemisphere fill, ACES filmic tone mapping and sRGB output complete the rig. Soft procedural contact shadows stay on the platforms. Where quality allows real shadows, only the leading shoe casts and receives them, and the map is redrawn only when something moves. No bloom or full-screen artistic effects are needed.

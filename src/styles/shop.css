@@ -1409,6 +1409,9 @@ footer nav {
   line-height: 1.55;
   color: #c4c5c0;
 }
+.ar-grid.ar-ready {
+  grid-template-columns: minmax(0, 1fr);
+}
 .ar-actions {
   display: flex;
   flex-wrap: wrap;

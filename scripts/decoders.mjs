@@ -1,4 +1,4 @@
-// Keep WASM utilities matched to the installed Three.js version and stage AR GLBs.
+// Keep WASM utilities matched to the installed Three.js version and stage AR models.
 import { copyFile, mkdir, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 for (const [target, source, files] of [
@@ -14,6 +14,6 @@ if (existsSync('exports')) {
   const arDir = 'public/assets/ar'
   await mkdir(arDir, { recursive: true })
   for (const file of await readdir('exports')) {
-    if (file.endsWith('.glb')) await copyFile('exports/' + file, arDir + '/' + file)
+    if (/\.(glb|usdz)$/.test(file)) await copyFile('exports/' + file, arDir + '/' + file)
   }
 }

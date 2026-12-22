@@ -22,6 +22,9 @@
   font-family: 'Inter Variable', Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
+}
+/* Added after loading. A smooth jump to a link or an old position would be cut short. */
+html.smooth {
   scroll-behavior: smooth;
 }
 * {

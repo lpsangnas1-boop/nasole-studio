@@ -232,9 +232,10 @@ try {
 
     recolor(slot, 2, () => {})
     report.sweepStarts = fx.sweeping && hex() === colors[2]
-    await wait(500)
+    // Follow the front itself. A fixed delay can land after it has left the shoe.
+    for (let i = 0; i < 200 && fx.sweeping && fx.front.x < -0.2; i++) await wait(10)
     const during = draw()
-    await wait(900)
+    await wait(1300)
     report.sweepEnds = !fx.sweeping && differs(during, draw())
 
     const plain = draw()

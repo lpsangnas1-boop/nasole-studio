@@ -1,5 +1,6 @@
-// Render the transparent catalog images from the live models, finishes and studio lights.
-// Usage: npm run render:thumbnails [-- output folder]
+// Render the transparent catalog images from the live models, finishes and studio lights,
+// then set the 1200 x 630 link preview of every shoe from the same renders.
+// Usage: npm run render:thumbnails [-- thumbnail folder, preview folder]
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { existsSync } from 'node:fs'
@@ -8,7 +9,9 @@ import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
 
 const out = resolve(process.argv[2] || 'public/assets/thumbnails')
+const shareOut = resolve(process.argv[3] || 'public/assets/share')
 await mkdir(out, { recursive: true })
+await mkdir(shareOut, { recursive: true })
 const server = await createServer({
   cacheDir: 'node_modules/.vite-thumbnails',
   server: { host: '127.0.0.1', port: 5190 },
@@ -37,7 +40,8 @@ try {
     await writeFile(join(out, name + '.webp'), file)
     console.log(name, file.length, 'bytes')
   })
-  await page.evaluate(async () => {
+  const shoes = await page.evaluate(async () => {
+    const shoes = []
     const { T } = await import('/scripts/export-modules.js')
     const { World } = await import('/src/world/World.ts')
     const { products } = await import('/src/data/products.ts')
@@ -98,9 +102,65 @@ try {
         world.syncAccentRim(0.16)
         shoot()
         await window.storeImage(p.slug + (variant ? '-' + variant : ''), out.toDataURL('image/webp', 0.86))
+        if (!variant)
+          shoes.push({
+            slug: p.slug,
+            name: p.name.replace('NASOLE ', ''),
+            category: p.category,
+            image: renderer.domElement.toDataURL('image/png'),
+          })
       }
     }
+    return shoes
   })
+
+  const card = await browser.newPage({ viewport: { width: 1200, height: 630 } })
+  await card.route('**/share-card', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>NASOLE</title>' }),
+  )
+  await card.goto(server.resolvedUrls.local[0] + 'share-card')
+  const fonts = '/node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2'
+  const shoot = async (name, kicker, title, shoe, behind = []) => {
+    await card.evaluate(
+      async ({ kicker, title, shoe, behind, fonts }) => {
+        const style = `
+          @font-face { font-family: Anton; src: url(${fonts}) }
+          @font-face { font-family: Inter; src: url(/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) }
+          * { margin: 0; box-sizing: border-box }
+          body { width: 1200px; height: 630px; overflow: hidden; position: relative; color: #edede8; font-family: Anton;
+            background: radial-gradient(circle at 66% 38%, #4a4c4e 0, #242628 30%, #101112 58%, #0a0a0a 80%) }
+          .logo { position: absolute; left: 60px; top: 48px; font-size: 40px; letter-spacing: -.04em; transform: skewX(-10deg) scaleX(1.14); transform-origin: left }
+          b, .dot { color: #d0ff00; font-weight: 400 }
+          .copy { position: absolute; left: 60px; bottom: 56px }
+          p { font: 600 19px Inter; letter-spacing: .12em; text-transform: uppercase; display: flex; align-items: center; gap: 16px; margin-bottom: 18px }
+          i { width: 34px; height: 15px; transform: skewX(-22deg); background: repeating-linear-gradient(90deg, #d0ff00 0 9px, transparent 9px 12.5px) }
+          h1 { font-size: ${behind.length ? 88 : 118}px; line-height: .98; font-weight: 400; letter-spacing: -.015em; text-transform: uppercase; white-space: pre-line }
+          .floor { position: absolute; left: 420px; top: 338px; width: 770px; height: 196px; border-radius: 50%; border: 3px solid #d0ff00;
+            background: radial-gradient(#0a0a0a 20%, #1b1d1e 72%); box-shadow: 0 0 44px #d0ff0055, inset 0 0 40px #000 }
+          img { position: absolute }
+          .shoe { width: 860px; left: 395px; top: -8px; filter: drop-shadow(0 22px 16px #000a) }
+          .back { filter: brightness(.55) drop-shadow(0 10px 10px #000a) }`
+        document.body.innerHTML = `<style>${style}</style><div class="floor"></div>
+          ${behind.map((src, i) => `<img class="back" src="${src}" style="width:300px;left:${[395, 720, 905, 555][i]}px;top:${[112, 6, 34, 18][i]}px">`).join('')}
+          <img class="shoe" src="${shoe}"><div class="logo">NASOLE<b>.</b></div>
+          <div class="copy"><p><i></i>${kicker}</p><h1>${title}<span class="dot">.</span></h1></div>`
+        await Promise.all([...document.images].map((img) => img.decode()))
+        await Promise.all(['Anton', 'Inter'].map((f) => document.fonts.load('40px ' + f)))
+      },
+      { kicker, title, shoe, behind, fonts },
+    )
+    const file = await card.screenshot({ type: 'jpeg', quality: 86 })
+    await writeFile(join(shareOut, name + '.jpg'), file)
+    console.log('share/' + name, file.length, 'bytes')
+  }
+  for (const s of shoes) await shoot(s.slug, s.category, s.name.replace(' ', '\n'), s.image)
+  await shoot(
+    'showroom',
+    'Interactive 3D showroom',
+    'Beyond\nthe surface',
+    shoes[0].image,
+    shoes.slice(1).map((s) => s.image),
+  )
 } finally {
   await browser?.close()
   await server.close()

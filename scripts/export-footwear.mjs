@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
+import { packUsdz, readUsdz } from './usdz.mjs'
 
 const out = resolve(process.argv[2] || 'exports')
 await mkdir(out, { recursive: true })
@@ -34,7 +35,7 @@ try {
   )
   await page.goto(server.resolvedUrls.local[0] + 'model-export')
   page.on('console', (msg) => {
-    if (msg.type() === 'error') console.error(msg.text())
+    if (['error', 'info'].includes(msg.type())) console.log(msg.text())
   })
   await page.exposeFunction('storeGLB', async (slug, data) => {
     assert.match(slug, /^[a-z0-9-]+$/)
@@ -47,7 +48,19 @@ try {
     await writeFile(join(out, slug + '.glb'), buf)
     console.log(slug, buf.length, 'bytes')
   })
+  // iPhone and iPad open USDZ instead.
+  await page.exposeFunction('storeUSDZ', async (slug, usda, textures) => {
+    assert.match(slug, /^[a-z0-9-]+$/)
+    const buf = packUsdz([
+      ['model.usda', Buffer.from(usda)],
+      ...Object.entries(textures).map(([name, data]) => [name, Buffer.from(data, 'base64')]),
+    ])
+    assert.equal(readUsdz(buf).size, 1 + Object.keys(textures).length)
+    await writeFile(join(out, slug + '.usdz'), buf)
+    console.log(slug, buf.length, 'bytes USDZ')
+  })
   await page.evaluate(async () => {
+    const { describe } = await import('/scripts/usd-scene.js')
     const { T, GLTFExporter, GLTFLoader } = await import('/scripts/export-modules.js')
     const { footwear } = await import('/src/world/ProceduralFootwear.ts')
     const { products } = await import('/src/data/products.ts')
@@ -70,6 +83,12 @@ try {
           for (const tex of [map, normalMap, roughnessMap]) if (tex) tex.userData.mimeType = 'image/jpeg'
           // Without metal, reuse the gray roughness map. Otherwise the exporter bakes a copy per part.
           if (!metalness) mesh.material.metalnessMap = roughnessMap
+          // The exporter writes the sheen color without its strength, which would bleach dark laces.
+          const { sheen, sheenColor } = mesh.material
+          if (sheen > 0 && sheen < 1) {
+            sheenColor.multiplyScalar(sheen)
+            mesh.material.sheen = 1
+          }
           if (mesh.material.normalMap) {
             g.computeTangents()
             const { tangent, normal } = g.attributes
@@ -125,6 +144,10 @@ try {
         reader.readAsDataURL(new Blob([glb], { type: 'model/gltf-binary' }))
       })
       await window.storeGLB(p.slug, data)
+      const usd = await describe(T, scene)
+      if (Math.abs(usd.size[0] - 0.3) > 0.06) throw Error(p.slug + ' is not life-size: ' + usd.size)
+      await window.storeUSDZ(p.slug, usd.usda, usd.files)
+      console.info(p.slug, usd.parts, 'parts', usd.size.map((v) => v.toFixed(3)).join(' x '), 'm')
     }
   })
 } finally {

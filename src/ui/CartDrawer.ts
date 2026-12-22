@@ -1,5 +1,6 @@
 import { money, thumbnail, num, products, type Slot } from '../data/products'
-import { customDots, encodeCustomColors } from '../core/bespoke'
+import { customDots } from '../core/bespoke'
+import { shareUrl } from '../core/share'
 import { calculateTotals, validatePromo, type ShippingMethod } from '../commerce/Checkout'
 import { find, type Line } from '../commerce/CartStore'
 import { builds, cart, orders, wishlist } from '../commerce/stores'
@@ -429,7 +430,7 @@ items.onclick = (e) => {
     const found = builds.find(buildCopy.dataset.buildCopy ?? '')
     if (found) {
       const p = find(found.productId)
-      const url = new URL(`#shoe/${p.slug}?b=${encodeCustomColors(found.palette)}`, location.href).href
+      const url = shareUrl(p.slug, found.palette)
       if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(url).catch(() => {})
       buildCopy.textContent = t('linkCopied')
       ceramic()

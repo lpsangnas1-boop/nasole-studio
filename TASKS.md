@@ -69,3 +69,10 @@ The technical checks and observed limits are in VERIFICATION.md. Production asse
 - [x] Thumbnails regenerated from the new shoes, and a smaller GLB export
 - [x] Refresh the AR files in `public/assets/ar` from the new shoes
 - [ ] Check frame rate and memory on physical phones
+
+## Sharing and AR for iPhone
+
+- [x] Life-size USDZ models and a Quick Look button for iPhone and iPad
+- [x] A page, title and preview image for each shoe, and a Share button
+- [ ] Open the AR models on a physical iPhone
+- [ ] Set SITE_URL and check a link preview after publishing
