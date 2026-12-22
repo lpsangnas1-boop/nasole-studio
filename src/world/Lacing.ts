@@ -14,19 +14,20 @@ function tape(points: Vec[], width: number, radius: number, slope: number) {
   const spline = new T.CatmullRomCurve3(points.map(V))
   const up = new T.Vector3(-slope, 1, 0).normalize()
   const section = (x: number) => Math.sign(x) * pow(abs(x), 0.61)
-  const frames = Array.from({ length: 15 }, (_, i) => {
-    const t = i / 14,
+  const steps = 22
+  const frames = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps,
       tangent = spline.getTangent(t)
     const w = new T.Vector3().crossVectors(tangent, up).normalize()
     const h = new T.Vector3().crossVectors(w, tangent).normalize()
     return { c: spline.getPoint(t), w, h }
   })
-  return shade(
+  const strap = shade(
     grid(
-      14,
-      8,
+      steps,
+      10,
       (u, v) => {
-        const { c, w, h } = frames[Math.round(u * 14)]
+        const { c, w, h } = frames[Math.round(u * steps)]
         const taper = 0.48 + 0.52 * smooth(Math.min(u, 1 - u) * 6)
         return c
           .clone()
@@ -39,6 +40,10 @@ function tape(points: Vec[], width: number, radius: number, slope: number) {
     ),
     (u, v) => (0.82 + 0.18 * sin(2 * PI * v)) * (0.38 + 0.62 * smooth(Math.min(u, 3 - u) * 2)),
   )
+  // Scale the weave to the width of a lace.
+  const uv = strap.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i))
+  return strap
 }
 
 export function lacing(

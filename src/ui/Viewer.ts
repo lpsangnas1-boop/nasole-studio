@@ -74,6 +74,11 @@ export class Viewer {
   private tech(on: boolean, reset = true) {
     if (!this.state.inspecting) return
     if (this.expanded) this.separate(false)
+    // Pins mark the shape at rest.
+    if (on) {
+      this.app?.setFlex(false)
+      this.syncFlexButton(false)
+    }
     this.clearDetail()
     el('technology').hidden = !on
     this.features.ariaPressed = String(on)
@@ -202,6 +207,7 @@ export class Viewer {
   toggleFlex = () => {
     if (!this.app) return false
     if (this.expanded) this.separate(false)
+    if (this.technology) this.tech(false, false)
     const next = !this.app.flexing
     this.app.setFlex(next, (pct) => this.syncFlexButton(this.app?.flexing ?? false, pct))
     this.syncFlexButton(this.app.flexing, 0)
@@ -257,7 +263,7 @@ export class Viewer {
     hud.hidden = false
     const m = this.app.getMetrics()
     const tris = (m.triangles / 1000).toFixed(1) + 'K'
-    hud.textContent = `${m.fps || 60} FPS · ${m.calls} CALLS · ${tris} TRIS · ${m.dpr}× DPR · ${m.tier.toUpperCase()}${m.shadows ? ' · SHADOW' : ''}`
+    hud.textContent = `${m.fps || '—'} FPS · ${m.calls} CALLS · ${tris} TRIS · ${m.dpr}× DPR · ${m.tier.toUpperCase()}${m.shadows ? ' · SHADOW' : ''}`
   }
   toggleStats = () => {
     this.statsOpen = !this.statsOpen

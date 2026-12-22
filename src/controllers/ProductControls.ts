@@ -3,6 +3,7 @@ import { gsap } from 'gsap'
 import { parts, type Layer, type Slot } from '../data/products'
 import type { Mount } from '../world/World'
 import { motion, reduced } from '../core/motion'
+import { setEffectGain, shoeEffects } from '../world/ShoeEffects'
 
 const _color = new T.Color()
 const _box = new T.Box3()
@@ -34,6 +35,7 @@ export function emphasize(slot: Mount, layer?: Layer) {
   for (const m of materialsOf(slot.model)) {
     if (!(m instanceof T.MeshStandardMaterial)) continue
     m.userData.gain = selected && !selected.has(m) ? 0.32 : 1
+    setEffectGain(m, m.userData.gain)
     apply(m)
   }
 }
@@ -44,6 +46,11 @@ export function applyColors(
   redraw: () => void,
   animate = true,
 ) {
+  // Shoes with shader effects switch color behind a moving front. Others blend by layer.
+  const effects = shoeEffects(slot.model)
+  const sweep = !!effects && animate && !reduced.matches
+  if (sweep) effects.startSweep(palette.accent, redraw)
+  else effects?.stopSweep()
   for (const mat of materialsOf(slot.model)) {
     const color = palette[mat.userData.slot as Slot]
     if (!color || !(mat instanceof T.MeshStandardMaterial)) continue
@@ -60,7 +67,7 @@ export function applyColors(
             ? 1
             : 2
     gsap.killTweensOf(base)
-    if (animate && !reduced.matches) {
+    if (animate && !sweep && !reduced.matches) {
       const tween = gsap.to(base, {
         r,
         g,
@@ -104,16 +111,22 @@ export function layers(slot: Pick<Mount, 'model' | 'p'>) {
   return found.sort((a, b) => layerOrder.indexOf(a.name as Layer) - layerOrder.indexOf(b.name as Layer))
 }
 
-export function separate(slot: Pick<Mount, 'model' | 'p'>, t: number) {
+/** Move layers to one shared separation, or to individual fractions of their travel. */
+export function separate(slot: Pick<Mount, 'model' | 'p'>, t: number | readonly number[]) {
   const nodes = layers(slot)
+  const shared = typeof t === 'number' ? t : Math.max(0, ...t)
+  const fractions = nodes.map((_, i) =>
+    typeof t === 'number'
+      ? T.MathUtils.smoothstep(t, i * 0.025, 1 - (nodes.length - 1 - i) * 0.025)
+      : (t[i] ?? 0),
+  )
   for (const [i, node] of nodes.entries()) {
     node.userData.origin ??= node.position.clone()
-    if (node.name === 'Core' || node.name === 'Shank') node.visible = t > 0.03
-    const amount =
-      slot.p.explosion![node.name as Layer]! *
-      T.MathUtils.smoothstep(t, i * 0.025, 1 - (nodes.length - 1 - i) * 0.025)
+    if (node.name === 'Core' || node.name === 'Shank') node.visible = shared > 0.03
+    const amount = slot.p.explosion![node.name as Layer]! * fractions[i]
     _invQuat.copy(node.parent!.quaternion).invert()
     _diff.set(0, amount / slot.model.scale.x, 0).applyQuaternion(_invQuat)
     node.position.copy(node.userData.origin).add(_diff)
   }
+  return fractions
 }

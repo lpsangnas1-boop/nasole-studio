@@ -48,6 +48,21 @@ export class FocusStage extends T.Group {
   private darkMap = dialTexture(false)
   private lightMap = dialTexture(true)
   private mode: StudioMode = 'dark'
+  // A pool of light on the dial that follows the color sweep.
+  private spill = new T.Mesh(
+    new T.PlaneGeometry(1.5, 3).rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      uniforms: { tint: { value: new T.Color() }, strength: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+      vertexShader:
+        'varying vec2 vP;void main(){vP=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:
+        'uniform vec3 tint;uniform float strength;varying vec2 vP;void main(){float d=max(0.,1.-length(vP));gl_FragColor=vec4(tint,d*d*strength);}',
+    }),
+  )
 
   constructor() {
     super()
@@ -67,8 +82,16 @@ export class FocusStage extends T.Group {
     this.shadowCatcher.visible = false
     this.contact.position.y = 0.015
     this.diffuse.position.y = 0.009
-    this.add(this.plane, this.contact, this.diffuse, this.shadowCatcher)
+    this.spill.position.y = 0.021
+    this.spill.visible = false
+    this.add(this.plane, this.contact, this.diffuse, this.shadowCatcher, this.spill)
     this.visible = false
+  }
+
+  /** Strength of the shoe's reflection in the floor. Clay and X-ray have none. */
+  get gloss() {
+    if (!this.visible) return 0
+    return (this.plane.material.opacity / 0.72) * (this.mode === 'dark' ? 0.64 : this.mode === 'daylight' ? 0.5 : 0)
   }
 
   setMode(mode: StudioMode) {
@@ -87,7 +110,7 @@ export class FocusStage extends T.Group {
   ) {
     const k = T.MathUtils.smoothstep(focus, 0.76, 1) * T.MathUtils.smoothstep(elevation, -0.09, 0.23)
     this.visible = k > 0.003
-    this.position.set(0, 0.971 + spread * offset, z)
+    this.position.set(0, 0.994 + spread * offset, z)
     const useCatcher = realShadow && this.mode !== 'xray' && k > 0.02
     this.shadowCatcher.visible = useCatcher
     if (useCatcher) {
@@ -111,6 +134,13 @@ export class FocusStage extends T.Group {
     this.plane.material.opacity = k * (0.72 - 0.24 * spread)
     this.contact.material.opacity = k * 0.84 * shadowScale
     this.diffuse.material.opacity = k * 0.44 * shadowScale
+  }
+
+  glow(x: number, strength: number, color: T.Color) {
+    this.spill.visible = strength > 0.004
+    this.spill.position.x = x
+    this.spill.material.uniforms.strength.value = strength
+    this.spill.material.uniforms.tint.value.copy(color)
   }
 
   dispose() {

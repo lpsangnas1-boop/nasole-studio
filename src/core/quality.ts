@@ -15,6 +15,8 @@ export interface QualitySettings {
   anisotropy: number
   pmremSize: number
   adaptive: boolean
+  /** Pedestal reflection, light shaft, dust and other continuous showroom motion. */
+  effects: boolean
 }
 
 export const qualityKey = 'sole.quality.v1'
@@ -40,6 +42,7 @@ export function resolveQuality(tier: QualityTier, env: QualityInput): QualitySet
       anisotropy: 1,
       pmremSize: 64,
       adaptive: false,
+      effects: false,
     }
   }
 
@@ -52,6 +55,7 @@ export function resolveQuality(tier: QualityTier, env: QualityInput): QualitySet
       anisotropy: Math.min(2, maxAniso),
       pmremSize: 128,
       adaptive: false,
+      effects: false,
     }
   }
 
@@ -64,6 +68,7 @@ export function resolveQuality(tier: QualityTier, env: QualityInput): QualitySet
       anisotropy: Math.min(8, maxAniso),
       pmremSize: 256,
       adaptive: false,
+      effects: true,
     }
   }
 
@@ -77,6 +82,7 @@ export function resolveQuality(tier: QualityTier, env: QualityInput): QualitySet
     anisotropy: Math.min(8, maxAniso),
     pmremSize: 256,
     adaptive: true,
+    effects: cores > 4,
   }
 }
 

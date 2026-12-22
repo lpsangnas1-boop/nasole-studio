@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, grid, texture } from './geometry'
-import { relief } from './Surfaces'
+import { foamCore, relief } from './Surfaces'
 import type { Vec } from '../data/products'
 
 const { sin, cos, PI } = Math
@@ -40,10 +40,8 @@ export function addInserts(batch: Batch, rim: (p: number) => number, rich = true
           roughness: 0.38,
           map: twill,
           ...relief('carbon'),
-          clearcoat: 0.48,
-          clearcoatRoughness: 0.24,
-          iridescence: 0.26,
-          iridescenceIOR: 1.4,
+          clearcoat: 0.7,
+          clearcoatRoughness: 0.18,
           side: T.DoubleSide,
         })
         m.normalScale.setScalar(0.54)
@@ -58,7 +56,9 @@ export function addInserts(batch: Batch, rim: (p: number) => number, rich = true
       })
 
   const coreMat = (color: number) =>
-    new T.MeshStandardMaterial({ color, metalness: 0, roughness: 0.44, side: T.DoubleSide })
+    rich
+      ? foamCore(color)
+      : new T.MeshStandardMaterial({ color, metalness: 0, roughness: 0.44, side: T.DoubleSide })
 
   function insert(start: number, end: number, width: number, depth: number, y: number, mat: T.Material) {
     // Rounded transverse sections with a scalloped waist and raised toe.

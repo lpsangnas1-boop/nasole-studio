@@ -8,6 +8,8 @@ export interface IntroState {
   stage: number
   lights: number
   pulse: number
+  /** Spread of the light wave from the lead pedestal to the platform edge. */
+  wave: number
 }
 
 export const INTRO_DURATION = 2.75
@@ -22,6 +24,7 @@ export const SETTLED_INTRO: Readonly<IntroState> = Object.freeze({
   stage: 1,
   lights: 1,
   pulse: 0,
+  wave: 1,
 })
 
 const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
@@ -47,6 +50,9 @@ export function sampleIntro(raw: number): IntroState {
   const pulseWindow = smooth(span(p, 0.44, 0.56)) * (1 - smooth(span(p, 0.76, 0.92)))
   const pulse = Math.exp(-(((p - 0.64) / 0.065) ** 2)) * pulseWindow
 
+  const w = span(p, 0.62, 0.995)
+  const wave = w * (2 - w)
+
   return {
     progress: p,
     spread,
@@ -57,5 +63,6 @@ export function sampleIntro(raw: number): IntroState {
     stage,
     lights,
     pulse,
+    wave,
   }
 }

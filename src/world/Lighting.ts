@@ -25,6 +25,9 @@ function softboxes(daylight: boolean) {
     box(-4, 0.2, -1, 0.7, 6, 0xffffff, 2.9)
     box(0, 5.5, 3, 4.5, 1.4, 0xf8f6f0, 1.65)
     box(0, -3, 1, 6, 4, 0xd5d7de, 0.34)
+    // Narrow strips in front draw crisp highlights along coated and curved parts.
+    box(-1.6, 2.7, 5, 5.5, 0.3, 0xffffff, 7)
+    box(4.6, 1.6, 3, 0.35, 4, 0xe9f3ff, 5)
   }
   return set
 }
@@ -57,6 +60,11 @@ export interface StudioLights {
   hemi: T.HemisphereLight
 }
 
+// The key light keeps this offset from its target, so its direction never changes.
+export const keyOffset = new T.Vector3(-2.8, 4.7, 2.17)
+export const rimDirection = new T.Vector3(1, 3, -4)
+export const fillDirection = new T.Vector3(4, 2, 3)
+
 export const baseRimColor = new T.Color(0xd0e3ff)
 
 export const lightLevels = {
@@ -79,10 +87,10 @@ export function studio(renderer: T.WebGLRenderer, scene: T.Scene, pmremSize = 25
   const rim = new T.DirectionalLight(0xd0e3ff, lightLevels.rim)
   const fill = new T.DirectionalLight(0xf9faff, lightLevels.fill)
   const hemi = new T.HemisphereLight(0xf1f4ff, 0x807661, lightLevels.hemi)
-  key.position.set(-2.8, 5.8, 5.4)
   key.target.position.set(0, 1.1, 3.23)
+  key.position.copy(key.target.position).add(keyOffset)
   key.castShadow = false
-  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.mapSize.set(2048, 2048)
   key.shadow.camera.near = 1.2
   key.shadow.camera.far = 13.5
   key.shadow.camera.left = -2.4
@@ -92,8 +100,8 @@ export function studio(renderer: T.WebGLRenderer, scene: T.Scene, pmremSize = 25
   key.shadow.bias = -0.00055
   key.shadow.normalBias = 0.024
   key.shadow.radius = 3.5
-  rim.position.set(1, 3, -4)
-  fill.position.set(4, 2, 3)
+  rim.position.copy(rimDirection)
+  fill.position.copy(fillDirection)
   rig.add(key, key.target, rim, fill, hemi)
   rig.name = 'LightingRig'
   scene.add(rig)

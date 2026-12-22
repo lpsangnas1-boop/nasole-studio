@@ -26,12 +26,24 @@ To run the optional integration checks after building, use the system Chromium a
 ```sh
 npm run test:models
 npm run test:browser
+npm run test:story
 ```
 
-The first harness creates a GLB fixture in memory and uses Vite on loopback port 5179. The second serves the production output on loopback port 4173 and tests the showroom, cart, mobile touch, fallback and transitions. Set CAPTURES to a writable directory for PNG captures.
+The first harness creates a GLB fixture in memory and uses Vite on loopback port 5179. The second serves the production output on loopback port 4173 and tests the showroom, cart, mobile touch, fallback and transitions. The third checks the scroll story on port 4176. The three can run at the same time. Set CAPTURES to a writable directory for PNG captures.
+
+## Publish
+
+Set `SITE_URL` to the public address when building, for example in an uncommitted `.env` file or in the settings of the host. Vercel and Netlify addresses are detected. Link previews need this address, because social networks ignore relative image paths.
+
+```sh
+SITE_URL=https://example.com npm run build
+```
+
+The build adds a page for each shoe at `/shoe/<slug>/`, with its own title, description and image. Serve `.usdz` files as `model/vnd.usdz+zip`. AR needs HTTPS on a phone.
 
 ## Explore
 
+- Scroll down from the showroom for the story of the shoe in front: every angle, its layers, an X-ray and one step. Select a numbered layer to open it in the inspector. Skip to collection passes the story.
 - Swipe or drag horizontally, use the arrow keys or choose a segment below the showroom. Inspect opens the featured product directly. View all 5 leads to a gallery of two lead products and three supporting designs on desktop. Select a swatch to preview another color or click the card to inspect it.
 - In the inspector, drag to orbit, pinch or scroll to zoom, and use the arrow keys for fine rotation. Keys 1–6 select lateral, medial, front, heel, top and outsole. Key 0 resets the camera. The arrows beside the product number cycle through designs while keeping the camera direction and current layer separation.
 - Technology links each numbered annotation to the feature list. Exploded view reveals the carbon shank and two-density core in the four closed shoes. Drift uses four layers. Pick a part in the scene or panel to emphasize it and see its material. Move the slider to zero to reassemble.
@@ -49,7 +61,7 @@ The first harness creates a GLB fixture in memory and uses Vite on loopback port
 4. Map glTF material names to `fabric`, `panel`, `trim`, `laces`, `foam`, `rubber`, `accent`, `mark` and `lining` in `materials`. Unmapped materials keep their original colors. Use white or neutral albedo for tinted surfaces. Color changes retain the original maps. Update the palettes, available sizes, prices, copy and stock. Product IDs must stay unique and stable.
 5. For separation, export four distinct direct children of the glTF scene named exactly `Upper`, `Insole`, `Midsole` and `Outsole`. Set vertical offsets in `explosion` in scene units. Omit that property for a single mesh. The control also checks the actual model for four populated groups. To expose the two hidden inserts, supply additional direct children named `Shank` and `Core`, with matching offsets. Hide these groups in the assembled pose.
 6. Set each hotspot's XYZ coordinates relative to the normalized, centered, sole-level pivot. Calibrate with the lateral, top and outsole views. Optional hotspot targets use the same space. Camera vectors and product preset overrides specify viewing directions relative to the target. Check occlusion with each view and each silhouette.
-7. Supply matching transparent images in `public/assets/thumbnails/`. The base URL is the first colorway. Append `-1`, `-2` etc. before the WebP extension for later variants. Use the current 840 × 520 aspect ratio. Keep fallback images available independently of the WebGL path.
+7. Supply matching transparent images in `public/assets/thumbnails/`. The base URL is the first colorway. Append `-1`, `-2` etc. before the WebP extension for later variants. Use the current 840 × 520 aspect ratio. Keep fallback images available independently of the WebGL path. For the procedural shoes, `npm run render:thumbnails` redraws all 15 images. `npm run export:models` refreshes the AR files in `exports/`, and the next build copies them to `public/assets/ar`. Each shoe has a GLB for Android and a USDZ for iPhone and iPad. The thumbnail command also redraws the link previews in `public/assets/share`.
 8. Repeat the checks above, then review the result on target mobile and desktop GPUs. For a substantially larger catalog, group the products into smaller orbits and adjust platform spacing.
 
 ## Asset register

@@ -1,6 +1,7 @@
 import { products, thumbnail, type Slot } from '../data/products'
 import { studioBuilds } from '../data/builds'
-import { customDots, encodeCustomColors } from '../core/bespoke'
+import { customDots } from '../core/bespoke'
+import { shareUrl } from '../core/share'
 import { builds } from '../commerce/stores'
 import { getLang, t } from '../core/i18n'
 import { announce, el, esc } from './dom'
@@ -17,8 +18,7 @@ export function initBuildsGallery(
   let activeFilter: BuildFilter = 'all'
 
   function shareBuild(slug: string, palette: Record<Slot, string>, btn: HTMLButtonElement) {
-    const hash = `#shoe/${slug}?b=${encodeCustomColors(palette)}`
-    const url = new URL(hash, location.href).href
+    const url = shareUrl(slug, palette)
     if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(url).catch(() => {})
     const original = btn.textContent
     btn.textContent = t('linkCopied')

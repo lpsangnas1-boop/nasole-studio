@@ -143,7 +143,27 @@ export function platform() {
   return root
 }
 const face = brushed(0x2b2c2d)
-export function pedestal(index: number) {
+// A lit arc runs from the back of the ring around both sides and meets at the front.
+function runner(light: T.MeshBasicMaterial) {
+  const run = { value: 1 }
+  light.onBeforeCompile = (shader) => {
+    shader.uniforms.run = run
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRing;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRing = position.xz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRing;\nuniform float run;')
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `float ringGap = run * 1.25 - (1.0 - abs(atan(vRing.x, vRing.y)) / PI);
+        float ringHead = run < 1.0 ? exp(-pow(ringGap / 0.07, 2.0)) : 0.0;
+        vec4 diffuseColor = vec4(diffuse * mix(0.16, 1.0, smoothstep(-0.03, 0.05, ringGap))
+          + vec3(0.9, 1.0, 0.6) * ringHead, opacity);`,
+      )
+  }
+  return run
+}
+export function pedestal(index: number, rich = true) {
   const base = new T.Group()
   base.name = 'Pedestal'
   disc(base, black, 1.56, 0.12, 0)
@@ -151,6 +171,7 @@ export function pedestal(index: number) {
   disc(base, graphite, 1.64, 0.18, 0.144)
   disc(base, ink, 1.65, 0.038, 0.305)
   const light = plain(0xd0ff00)
+  const run = rich ? runner(light) : { value: 1 }
   disc(base, light, 1.655, 0.02, 0.32)
   disc(base, black, 1.656, 0.044, 0.34)
   disc(base, rim, 1.657, 0.018, 0.383, 0.017)
@@ -183,7 +204,7 @@ export function pedestal(index: number) {
   )
   base.add(label)
   batch(base, 'disc')
-  return { base, light }
+  return { base, light, run }
 }
 export function piston() {
   const cylinder = new T.Group()

@@ -24,7 +24,12 @@ export function footbed(
     return [
       p - 1.5,
       y,
-      offset(p) + v * width(p) * (slide ? 0.917 : 0.821) * Math.min(1, sin(PI * u) * 4.4),
+      // Narrow the closed footbed at the toe, where the cap curves inward.
+      offset(p) +
+        v *
+          width(p) *
+          (slide ? 0.917 : 0.821 * (0.74 + 0.26 * smooth((p - 0.1) / 0.42))) *
+          Math.min(1, sin(PI * u) * 4.4),
     ]
   }
   const mat = slide ? m.panel : m.lining

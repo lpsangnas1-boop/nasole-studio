@@ -414,7 +414,6 @@ body:has(dialog[open]) {
 .focus.daylight #pins > svg,
 .focus.clay #pins > svg {
   stroke: rgba(22, 24, 26, 0.72);
-  filter: none;
 }
 .focus.xray #home {
   background: radial-gradient(ellipse 54% 72% at 34% 38%, #182c3b, #0c141c 58%, #06090c);
@@ -640,7 +639,6 @@ body:not(.ready) #inspector {
   position: absolute;
   stroke: #e8e8e4b3;
   stroke-width: 1;
-  filter: drop-shadow(0 1px 1px #080808);
 }
 #pins path.selected {
   stroke: var(--acid);

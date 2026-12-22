@@ -13,6 +13,7 @@ test('intro starts elevated and separated in low-key studio lighting', () => {
   assert.ok(start.orbitYaw < -0.35)
   assert.ok(start.lights > 0 && start.lights < 0.3)
   assert.equal(start.pulse, 0)
+  assert.equal(start.wave, 0)
 })
 
 test('intro settles cleanly to exact showroom constants and clamps out-of-range inputs', () => {
@@ -29,12 +30,14 @@ test('intro settles cleanly to exact showroom constants and clamps out-of-range 
     stage: 1,
     lights: 1,
     pulse: 0,
+    wave: 1,
   })
 })
 
 test('intro keeps every value finite, prevents outsole clipping, and pulses at lock-in', () => {
   let maxPulse = 0
   let pulseAt = 0
+  let wave = 0
   for (let i = 0; i <= 100; i++) {
     const p = i / 100
     const s = sampleIntro(p)
@@ -47,6 +50,9 @@ test('intro keeps every value finite, prevents outsole clipping, and pulses at l
     assert.ok(s.stage >= 0 && s.stage <= 1, `stage bounds at p=${p}`)
     assert.ok(s.lights >= 0 && s.lights <= 1, `lights bounds at p=${p}`)
     assert.ok(s.pulse >= 0 && s.pulse <= 1, `pulse bounds at p=${p}`)
+    assert.ok(s.wave >= wave && s.wave <= 1, `wave only spreads outward at p=${p}`)
+    if (s.wave > 0.01) assert.ok(s.spread < 0.05, 'the wave starts once the layers have closed')
+    wave = s.wave
     if (s.spread > 0.1) {
       assert.ok(
         s.hover >= s.spread * 0.7,

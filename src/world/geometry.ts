@@ -123,9 +123,8 @@ export class Batch {
       layer.name = name
       if (name === 'Shank' || name === 'Core') layer.visible = false
       for (const [mat, list] of group) {
-        if (list.some((item) => item.hasAttribute('color'))) {
-          for (const item of list) if (!item.hasAttribute('color')) shade(item, () => 1)
-        }
+        // Every part carries occlusion, so that all finishes share one shader variant.
+        for (const item of list) if (!item.hasAttribute('color')) shade(item, () => 1)
         const g = mergeGeometries(list)
         const mesh = new T.Mesh(g, mat)
         if (withDistanceMesh) {

@@ -12,9 +12,11 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:story": "node tests/story.mjs",
     "predev": "node scripts/decoders.mjs",
     "prebuild": "node scripts/decoders.mjs",
     "export:models": "node scripts/export-footwear.mjs",
+    "render:thumbnails": "node scripts/render-thumbnails.mjs",
     "test:models": "node tests/models.mjs"
   },
   "dependencies": {

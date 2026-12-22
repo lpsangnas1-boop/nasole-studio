@@ -25,6 +25,17 @@ async function makePage(options) {
   })
   return page
 }
+// The intro lasts under three seconds, so find, check and press the button in a single step.
+const skipIntro = (page) =>
+  page.waitForFunction(() => {
+    const skip = document.getElementById('skip')
+    if (!skip.checkVisibility()) return false
+    const { x, y, width, height } = skip.getBoundingClientRect()
+    if (!skip.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return false
+    const hud = document.getElementById('intro-hud').checkVisibility()
+    skip.click()
+    return hud
+  })
 async function capture(page, name) {
   if (!process.env.CAPTURES) return
   mkdirSync(process.env.CAPTURES, { recursive: true })
@@ -292,6 +303,19 @@ try {
   })
   await gallery.goto(url)
   await gallery.waitForSelector('.fallback')
+  // The story turns into plain text, without a tall empty scroll area.
+  const plain = await gallery.evaluate(() => ({
+    height: document.getElementById('story').offsetHeight,
+    shown: [...document.querySelectorAll('.chapter-copy')].filter(
+      (n) => n.offsetHeight && getComputedStyle(n).opacity === '1',
+    ).length,
+  }))
+  assert.ok(plain.height < 800, 'static story height ' + plain.height)
+  assert.equal(plain.shown, 4)
+  await gallery.click('#story-inspect')
+  await gallery.waitForSelector('.ready')
+  await gallery.click('#back')
+  await gallery.waitForSelector('body:not(.focus)')
   await gallery.click('#cart')
   await gallery.click('#continue')
   await gallery.waitForSelector('.ready')
@@ -360,9 +384,7 @@ try {
   await normal.waitForFunction(() => document.querySelector('#number').textContent === '02')
   // Verify intro replays on fresh top-of-page load and skips cleanly mid-assembly.
   await normal.goto(url)
-  await normal.waitForSelector('#skip', { state: 'visible' })
-  assert.equal(await normal.locator('#intro-hud').isVisible(), true)
-  await normal.click('#skip')
+  await skipIntro(normal)
   await normal.waitForSelector('#skip', { state: 'hidden' })
   assert.equal(await normal.locator('#intro-hud').isVisible(), false)
   assert.equal(
@@ -390,6 +412,16 @@ try {
   assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'true')
   await normal.click('#flex-toggle')
   assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'false')
+  // Flex reassembles a separated shoe first, and technology pins stop it.
+  await normal.click('#explode')
+  await normal.waitForFunction(() => document.querySelector('#slider').value === '100')
+  await normal.click('#flex-toggle')
+  assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'true')
+  await normal.waitForFunction(() => document.querySelector('#slider').value === '0')
+  await normal.waitForFunction(() => /[1-9]\d*%/.test(document.querySelector('#flex-toggle').textContent))
+  await normal.click('#features')
+  assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'false')
+  await normal.click('#features')
   await normal.click('#quality-cycle')
   assert.match(await normal.innerText('#quality-cycle'), /ultra/i)
   await normal.click('#quality-cycle')
@@ -428,8 +460,7 @@ try {
   await normal.waitForSelector('body:not(.focus)')
   await normal.waitForSelector('#replay', { state: 'visible' })
   await normal.click('#replay')
-  await normal.waitForSelector('#skip', { state: 'visible' })
-  await normal.click('#skip')
+  await skipIntro(normal)
   await normal.waitForSelector('#skip', { state: 'hidden' })
   await normal.locator('#sample').scrollIntoViewIfNeeded()
   await normal.click('#textures button:nth-child(4)')
@@ -472,8 +503,17 @@ try {
   await normal.click('#promo-apply')
   await normal.click('.ship-group button[data-ship="express"]')
   assert.match(await normal.innerText('#subtotal'), /NASOLE10/)
+  // Recipient text must stay text, both in the re-rendered inputs and on the receipt.
+  const hostile = '"><img class="injected" alt="x">'
+  for (const id of ['name', 'email', 'city']) await normal.fill('#rec-' + id, hostile)
+  await normal.click('.ship-group button[data-ship="express"]')
+  for (const id of ['name', 'email', 'city'])
+    assert.equal(await normal.inputValue('#rec-' + id), hostile)
+  assert.equal(await normal.locator('.injected').count(), 0)
   await normal.click('#continue')
   await normal.waitForSelector('#drawer.receipt')
+  assert.equal(await normal.locator('.injected').count(), 0)
+  assert.ok((await normal.innerText('#items')).includes(hostile + ' · ' + hostile))
   assert.match(await normal.innerText('#items'), /NASOLE10/)
   await normal.click('#drawer-tabs button[data-tab="orders"]')
   assert.ok((await normal.locator('#items .order-card').count()) >= 1)
@@ -540,6 +580,125 @@ try {
   await normal.locator('#care').scrollIntoViewIfNeeded()
   await normal.fill('#faq-search', 'NASOLE10')
   assert.equal(await normal.locator('#faq-list .faq-item').count(), 1)
+  // Palette actions chosen in the inspector run after the animated return, from
+  // a showroom visit and from a direct link.
+  const paletteRun = async (query, page = normal) => {
+    await page.keyboard.press('Control+k')
+    await page.waitForSelector('#search-dialog[open]')
+    await page.fill('#search-input', query)
+    await page.keyboard.press('Enter')
+  }
+  const dropsInView = (page = normal) =>
+    page.waitForFunction(() => {
+      const top = document.getElementById('drops').getBoundingClientRect().top
+      return !document.body.classList.contains('focus') && scrollY > 0 && top >= 0 && top < 150
+    })
+  await paletteRun('EU 42')
+  await normal.waitForSelector('.ready')
+  await paletteRun('drops')
+  await dropsInView()
+  await normal.goto(url + '#shoe/drift')
+  await normal.waitForSelector('.ready')
+  await paletteRun('drops')
+  await dropsInView()
+  await paletteRun('EU 42')
+  await normal.waitForSelector('.ready')
+  await paletteRun('replay')
+  await skipIntro(normal)
+  await normal.waitForSelector('#skip', { state: 'hidden' })
+  // With reduced motion the return is immediate, so browser scroll restoration must not win.
+  const still = await makePage()
+  await still.goto(url)
+  await still.waitForSelector('body.webgl')
+  await still.click('#inspect')
+  await still.waitForSelector('.ready')
+  await paletteRun('drops', still)
+  await dropsInView(still)
+  await still.waitForTimeout(300)
+  await dropsInView(still)
+  await still.close()
+  // Opening a shoe while the scene is still being prepared must not wait or fall back to the gallery.
+  const early = await makePage({ reducedMotion: 'no-preference' })
+  await early.goto(url, { waitUntil: 'commit' })
+  await early.waitForSelector('#grid article', { state: 'attached' })
+  await early.evaluate(() => (location.hash = '#shoe/velocity-x'))
+  await early.waitForSelector('body.webgl.ready')
+  assert.equal(
+    await early.evaluate(() => document.documentElement.classList.contains('intro-pending')),
+    false,
+  )
+  await early.close()
+  // Closing a shoe leaves #home in the address. A reload there still plays the intro, even when
+  // the page is slightly scrolled. A reload further down keeps the reader's place.
+  const again = await makePage({ reducedMotion: 'no-preference' })
+  await again.goto(url + '#shoe/velocity-x')
+  await again.waitForSelector('.ready')
+  await again.click('#back')
+  await again.waitForSelector('body:not(.focus)')
+  assert.match(again.url(), /#home$/)
+  await again.evaluate(() => window.scrollTo({ top: 40, behavior: 'instant' }))
+  await again.reload()
+  await again.waitForSelector('#skip', { state: 'visible' })
+  assert.equal(await again.evaluate(() => scrollY), 0)
+  await again.waitForSelector('#skip', { state: 'hidden' })
+  await again.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' }))
+  await again.waitForTimeout(300)
+  await again.reload()
+  await again.waitForSelector('body.webgl')
+  assert.equal(await again.locator('#skip').isVisible(), false)
+  assert.ok((await again.evaluate(() => scrollY)) > 1000)
+  // A link to a section lands there, without the intro.
+  await again.goto('about:blank')
+  await again.goto(url + '#collection')
+  await again.waitForSelector('body.webgl')
+  await again.waitForFunction(() => {
+    const top = document.getElementById('collection').getBoundingClientRect().top
+    return scrollY > 200 && Math.abs(top) < 150
+  })
+  assert.equal(await again.locator('#skip').isVisible(), false)
+  await again.close()
+  // Each shoe has a page with its own preview, which opens that shoe. A shared build keeps its colors.
+  const preview = await (await fetch(url + 'shoe/court-01/')).text()
+  assert.match(preview, /<title>NASOLE Court 01/)
+  const image = preview.match(/property="og:image" content="([^"]+)"/)[1]
+  assert.match(image, /\/assets\/share\/court-01\.jpg$/)
+  const served = await fetch(new URL(new URL(image, url).pathname, url))
+  assert.match(served.headers.get('content-type'), /jpeg/)
+  const code = 'cd3123'.repeat(9)
+  // Pretend to be Safari on an iPhone, the only browser with Quick Look.
+  const iphone = await makePage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await iphone.addInitScript(() => {
+    const supports = DOMTokenList.prototype.supports
+    DOMTokenList.prototype.supports = function (token) {
+      return token === 'ar' || supports.call(this, token)
+    }
+    window.__ar = []
+    HTMLAnchorElement.prototype.click = function () {
+      window.__ar.push([this.rel, this.getAttribute('href'), this.children.length, this.firstElementChild?.tagName])
+    }
+    navigator.share = async (data) => void (window.__shared = data)
+  })
+  await iphone.goto(url + 'shoe/court-01/')
+  await iphone.waitForSelector('.ready')
+  assert.match(iphone.url(), /\/#shoe\/court-01$/)
+  assert.match(await iphone.innerText('#details'), /Court 01/i)
+  await iphone.tap('#share-shoe')
+  await iphone.waitForFunction(() => window.__shared)
+  assert.equal(await iphone.evaluate(() => window.__shared.url), url + 'shoe/court-01/')
+  await iphone.tap('#open-ar')
+  await iphone.tap('#ar-quick-look')
+  const [launch] = await iphone.evaluate(() => window.__ar)
+  assert.deepEqual(launch, ['ar', '/assets/ar/court-01.usdz#allowsContentScaling=0', 1, 'IMG'])
+  assert.equal(await iphone.locator('#ar-body .ar-qr').count(), 0)
+  const model = await fetch(new URL(launch[1], url), { method: 'HEAD' })
+  assert.equal(model.status, 200)
+  assert.equal(model.headers.get('content-type'), 'model/vnd.usdz+zip')
+  await iphone.goto('about:blank')
+  await iphone.goto(url + 'shoe/court-01/#b=' + code)
+  await iphone.waitForSelector('.ready')
+  assert.match(iphone.url(), new RegExp('#shoe/court-01\\?b=' + code + '$'))
+  assert.equal(await iphone.innerText('#color'), 'Custom Lab')
+  await iphone.close()
   console.log(
     'Cinematic intro, early skip, Group A + Group B + Group C Flagship Tabs & Search suite passed',
   )

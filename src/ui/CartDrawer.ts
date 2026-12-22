@@ -1,5 +1,6 @@
 import { money, thumbnail, num, products, type Slot } from '../data/products'
-import { customDots, encodeCustomColors } from '../core/bespoke'
+import { customDots } from '../core/bespoke'
+import { shareUrl } from '../core/share'
 import { calculateTotals, validatePromo, type ShippingMethod } from '../commerce/Checkout'
 import { find, type Line } from '../commerce/CartStore'
 import { builds, cart, orders, wishlist } from '../commerce/stores'
@@ -100,7 +101,7 @@ function renderReceiptView(order: OrderRecord) {
    <div class="row"><span>${t('subtotalLabel')}</span><span>${money(order.subtotal)}</span></div>
    ${order.discount > 0 ? `<div class="row"><span>${t('discountLabel')} (${order.promoCode})</span><span>−${money(order.discount)}</span></div>` : ''}
    <div class="row"><span>${t('shippingLabel')} (${order.shipping === 'express' ? 'Express' : 'Standard'})</span><span>${order.shippingCost ? money(order.shippingCost) : 'Free'}</span></div>
-   <div class="row"><span>${t('recipientName')}</span><span>${order.recipient.name} · ${order.recipient.city}</span></div>
+   <div class="row"><span>${t('recipientName')}</span><span>${esc(order.recipient.name)} · ${esc(order.recipient.city)}</span></div>
  </div>
  <div class="row total"><b>Demo total</b><b>${money(order.total)}</b></div>
  <p>No order was placed. No items will ship.</p>
@@ -157,9 +158,9 @@ function renderCartTab() {
             <button type="button" data-ship="express" aria-pressed="${shipping === 'express'}">${t('shipExpress')}</button>
           </div>
           <div class="recipient-grid">
-            <label><span>${t('recipientName')}</span><input id="rec-name" type="text" value="${recipient.name}"></label>
-            <label><span>${t('recipientEmail')}</span><input id="rec-email" type="email" value="${recipient.email}"></label>
-            <label><span>${t('recipientCity')}</span><input id="rec-city" type="text" value="${recipient.city}"></label>
+            <label><span>${t('recipientName')}</span><input id="rec-name" type="text" value="${esc(recipient.name)}"></label>
+            <label><span>${t('recipientEmail')}</span><input id="rec-email" type="email" value="${esc(recipient.email)}"></label>
+            <label><span>${t('recipientCity')}</span><input id="rec-city" type="text" value="${esc(recipient.city)}"></label>
           </div>
         </div>
       </details>`
@@ -429,7 +430,7 @@ items.onclick = (e) => {
     const found = builds.find(buildCopy.dataset.buildCopy ?? '')
     if (found) {
       const p = find(found.productId)
-      const url = new URL(`#shoe/${p.slug}?b=${encodeCustomColors(found.palette)}`, location.href).href
+      const url = shareUrl(p.slug, found.palette)
       if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(url).catch(() => {})
       buildCopy.textContent = t('linkCopied')
       ceramic()

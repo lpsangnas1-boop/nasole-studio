@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { baseRimColor, lightLevels } from './Lighting'
+import { shoeEffects } from './ShoeEffects'
+import { blank } from './Surfaces'
 import type { Mount, World } from './World'
 
 export type StudioMode = 'dark' | 'daylight' | 'xray' | 'clay'
@@ -17,7 +19,6 @@ interface SavedMaterial {
   emissiveIntensity: number
   clearcoat: number
   sheen: number
-  iridescence: number
 }
 
 const darkFog = new T.Color(0x101113)
@@ -46,12 +47,14 @@ export class StudioController {
         emissiveIntensity: mat.emissiveIntensity,
         clearcoat: phys.clearcoat ?? 0,
         sheen: phys.sheen ?? 0,
-        iridescence: phys.iridescence ?? 0,
       })
     }
   }
 
   private restoreSlot(slot: Mount, spread: number) {
+    const effects = shoeEffects(slot.model)
+    effects?.hologram(false, () => {})
+    effects?.setMatte(false)
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -78,17 +81,24 @@ export class StudioController {
           if (m instanceof T.MeshPhysicalMaterial) {
             m.clearcoat = prev.clearcoat
             m.sheen = prev.sheen
-            m.iridescence = prev.iridescence
           }
           m.needsUpdate = true
+          // Colors can change before the next visit, so take a new snapshot then.
+          this.saved.delete(m)
         }
       })
     }
   }
 
-  private applyXray(slot: Mount) {
+  private applyXray(slot: Mount, redraw: () => void) {
     const root = slot.model.children[0]
     if (!root) return
+    const effects = shoeEffects(slot.model)
+    if (effects) {
+      this.showInserts(slot)
+      effects.hologram(true, redraw)
+      return
+    }
     const hasInserts = root.children.some((c) => c.name === 'Core' || c.name === 'Shank')
     for (const layer of root.children) {
       const insert = layer.name === 'Core' || layer.name === 'Shank'
@@ -124,6 +134,7 @@ export class StudioController {
   }
 
   private applyClay(slot: Mount) {
+    shoeEffects(slot.model)?.setMatte(true)
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -133,10 +144,11 @@ export class StudioController {
         for (const m of mats) {
           if (!(m instanceof T.MeshStandardMaterial)) continue
           this.snapshot(m)
-          m.color.setHex(layer.name === 'Outsole' ? 0xb4b3ac : 0xcac9c2)
+          m.color.setHex(layer.name === 'Outsole' ? 0xa9a79e : 0xc2c0b7)
           m.roughness = 0.86
           m.metalness = 0.02
-          m.map = null
+          // Neutral values instead of null or zero keep the compiled shader variant.
+          m.map = m.map && blank()
           m.transparent = false
           m.opacity = 1
           m.depthWrite = true
@@ -144,9 +156,8 @@ export class StudioController {
           m.emissive.setHex(0x000000)
           m.emissiveIntensity = 0
           if (m instanceof T.MeshPhysicalMaterial) {
-            m.clearcoat = 0
-            m.sheen = 0.08
-            m.iridescence = 0
+            m.clearcoat = m.clearcoat && 0.001
+            m.sheen = m.sheen && 0.08
           }
           m.needsUpdate = true
         }
@@ -155,7 +166,10 @@ export class StudioController {
   }
 
   keepInsertsVisible(slot: Mount) {
-    if (this.mode !== 'xray') return
+    if (this.mode === 'xray') this.showInserts(slot)
+  }
+
+  private showInserts(slot: Mount) {
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -179,7 +193,7 @@ export class StudioController {
         world.lights.key.intensity = 2.34
         world.lights.rim.intensity = 1.42
         world.lights.rim.color.copy(baseRimColor)
-        world.lights.fill.intensity = 1.06
+        world.fillLevel = 1.06
         world.lights.hemi.intensity = 1.16
       }
       if (world.scene.fog instanceof T.Fog) {
@@ -188,13 +202,13 @@ export class StudioController {
         world.scene.fog.far = 30
       }
     } else if (this.mode === 'clay') {
-      world.scene.environmentIntensity = 0.62
+      world.scene.environmentIntensity = 0.34
       if (world.lights) {
         world.lights.key.intensity = 2.48
         world.lights.rim.intensity = 1.72
         world.lights.rim.color.copy(baseRimColor)
-        world.lights.fill.intensity = 0.78
-        world.lights.hemi.intensity = 0.88
+        world.fillLevel = 0.3
+        world.lights.hemi.intensity = 0.42
       }
       if (world.scene.fog instanceof T.Fog) {
         world.scene.fog.color.copy(clayFog)
@@ -207,7 +221,7 @@ export class StudioController {
         world.lights.key.intensity = lightLevels.key * 0.8
         world.lights.rim.intensity = lightLevels.rim * 1.28
         world.lights.rim.color.setHex(0x6ec5f0)
-        world.lights.fill.intensity = lightLevels.fill * 1.5
+        world.fillLevel = lightLevels.fill * 1.5
         world.lights.hemi.intensity = lightLevels.hemi * 1.15
       }
       if (world.scene.fog instanceof T.Fog) {
@@ -218,7 +232,14 @@ export class StudioController {
     }
   }
 
-  apply(world: World, slot: Mount | undefined, mode: StudioMode, focus: number, spread: number) {
+  apply(
+    world: World,
+    slot: Mount | undefined,
+    mode: StudioMode,
+    focus: number,
+    spread: number,
+    redraw: () => void = () => {},
+  ) {
     if (this.styledSlot) {
       this.restoreSlot(this.styledSlot, this.styledSlot === slot ? spread : 0)
       this.styledSlot = undefined
@@ -226,7 +247,7 @@ export class StudioController {
     this.mode = mode
     if (slot && focus > 0) {
       if (mode === 'xray') {
-        this.applyXray(slot)
+        this.applyXray(slot, redraw)
         this.styledSlot = slot
       } else if (mode === 'clay') {
         this.applyClay(slot)

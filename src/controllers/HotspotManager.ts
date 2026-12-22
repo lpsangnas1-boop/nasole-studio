@@ -10,6 +10,7 @@ interface Anchor {
   point: () => T.Vector3
   layer: boolean
 }
+type Area = CameraController['area'] & { left?: number }
 export class HotspotManager {
   private container: HTMLElement
   private ray = new T.Raycaster()
@@ -74,9 +75,13 @@ export class HotspotManager {
       leader.classList.toggle('selected', button.title === name)
     }
   }
-  update(slot: Mount, rig: CameraController) {
+  get empty() {
+    return !this.nodes.length
+  }
+  update(slot: Mount, rig: CameraController, area: Area = rig.area) {
     if (!this.nodes.length) return
-    const { area, camera } = rig
+    const { camera } = rig
+    const left = area.left ?? 0
     const visible: { anchor: Anchor; x: number; y: number; side: number }[] = []
     const top = area.y - area.h / 2 + 23,
       bottom = area.y + area.h / 2 - 23
@@ -87,7 +92,7 @@ export class HotspotManager {
       const x = ((1 + ndc.x) * rig.width) / 2,
         y = ((1 - ndc.y) * rig.height) / 2
       let hidden =
-        ndc.z > 1 || ndc.z < -1 || x < 0 || x > area.w || y < top - 22 || y > bottom + 22 || bottom < top
+        ndc.z > 1 || ndc.z < -1 || x < left || x > area.w || y < top - 22 || y > bottom + 22 || bottom < top
       if (!hidden && !layer) {
         this.ray.setFromCamera(new T.Vector2(ndc.x, ndc.y), camera)
         this.ray.far = Math.max(0.01, camera.position.distanceTo(p) - 0.157)
@@ -130,7 +135,7 @@ export class HotspotManager {
         }
         const width = button.offsetWidth,
           pad = area.w < 650 ? 5 : 18
-        const bx = side > 0 ? area.w - width - pad : pad
+        const bx = side > 0 ? area.w - width - pad : left + pad
         const aim = y + (layer ? 0 : (y > area.y ? 1 : -1) * area.h * 0.16)
         const by = T.MathUtils.clamp(aim, minY, bottom - (count - i - 1) * gap)
         minY = by + gap

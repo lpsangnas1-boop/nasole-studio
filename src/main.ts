@@ -1,6 +1,7 @@
 import '@fontsource/anton/latin-400.css'
 import './styles/global.css'
 import './styles/showroom.css'
+import './styles/story.css'
 import './styles/shop.css'
 import './styles/responsive.css'
 import { gsap } from 'gsap'
@@ -40,6 +41,7 @@ import type { SearchAction } from './core/search'
 import type { StudioMode } from './world/StudioMode'
 import { el, icon } from './ui/dom'
 import { chord, click, detent, refreshSoundLocale } from './ui/Sound'
+import { initStory } from './ui/Story'
 import { Viewer } from './ui/Viewer'
 import { materialStudio } from './ui/Materials'
 
@@ -66,6 +68,8 @@ let focused = -1,
   waiting = false,
   returnY = 0
 let intro: gsap.core.Timeline | undefined
+// Set while the scene is compiling. Calling it shows the scene at once.
+let begin: (() => void) | undefined
 const menu = (show: boolean) => {
   body.classList.toggle('menu-open', show)
   toggle.ariaExpanded = String(show)
@@ -101,6 +105,7 @@ function syncReplay() {
 }
 function sync() {
   if (displayed !== orbit.current) {
+    story.show(products[orbit.current])
     const direction = wrap(orbit.current - displayed, products.length) > products.length / 2 ? -1 : 1
     displayed = orbit.current
     active(displayed, direction)
@@ -128,7 +133,8 @@ function finish() {
 function select(index: number) {
   finish()
   if (!state.browsing || orbit.dragging) return
-  orbit.select(wrap(index, products.length), reduced.matches || !app)
+  // The story shows one shoe alone, so there is no carousel to turn.
+  orbit.select(wrap(index, products.length), reduced.matches || !app || story.telling)
   sync()
 }
 // Each visit to the inspector gets one history entry. Comparing shoes replaces it.
@@ -159,6 +165,8 @@ function blockHome(blocked: boolean) {
   for (const id of [
     'hero',
     'rail',
+    'story',
+    'story-nav',
     'collection',
     'fit-finder',
     'builds',
@@ -171,18 +179,22 @@ function blockHome(blocked: boolean) {
   document.querySelector('footer')!.inert = blocked
 }
 let pendingAfterReady: (() => void) | undefined
+let pendingAfterLeave: (() => void) | undefined
 function open(i: number, tech = false, fromHistory = false) {
+  begin?.()
   finish()
   if (state.value === 'LOADING') {
     waiting = true
     fallback()
   }
   if (!state.browsing || orbit.dragging || !state.go('TRANSITION_TO_FOCUS')) return
+  pendingAfterLeave = undefined
   prior = document.activeElement as HTMLElement
   returnY = fromHistory ? (history.state?.returnY ?? 0) : scrollY
   focused = i
   if (!fromHistory) remember(true)
   menu(false)
+  const moment = visible && i === orbit.current ? story.place(scrollY) : undefined
   window.scrollTo({ top: 0, behavior: 'instant' })
   body.classList.add('focus')
   blockHome(true)
@@ -208,7 +220,7 @@ function open(i: number, tech = false, fromHistory = false) {
   }
   click(510)
   syncReplay()
-  if (app) app.transition(i, true, ready)
+  if (app) app.transition(i, true, ready, moment)
   else {
     orbit.select(i, true)
     ready()
@@ -283,10 +295,21 @@ function leave() {
     focused = -1
     syncReplay()
     prior?.focus({ preventScroll: true })
-    window.scrollTo({ top: returnY, behavior: 'instant' })
+    const restore = () => window.scrollTo({ top: returnY, behavior: 'instant' })
+    restore()
     requestAnimationFrame(() => app?.redraw())
+    // Without a transition this runs inside popstate, before the browser restores its own
+    // position for the entry, which can be the linked section. Correct that, then jump.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        restore()
+        const after = pendingAfterLeave
+        pendingAfterLeave = undefined
+        after?.()
+      }),
+    )
   }
-  if (app) app.transition(focused, false, done)
+  if (app) app.transition(focused, false, done, story.place(returnY))
   else done()
 }
 let goHome = false
@@ -299,6 +322,15 @@ function close(home = false) {
   }
   history.replaceState(null, '', '#home')
   route()
+}
+// Run an action on the showroom, leaving the inspector first when it is open.
+function fromHome(action: () => void) {
+  if (!state.inspecting) {
+    action()
+    return
+  }
+  pendingAfterLeave = action
+  close(true)
 }
 function route() {
   if (state.value === 'LOADING') return
@@ -370,18 +402,31 @@ const comparator = initCompare((i) => {
   else open(i)
 })
 const arDialog = initAR()
-function jumpSection(sectionId: string) {
-  const scrollTarget = () => {
-    const node = document.getElementById(sectionId)
-    node?.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'start' })
-  }
-  if (state.inspecting) {
-    close(true)
-    setTimeout(scrollTarget, 80)
-  } else {
-    scrollTarget()
-  }
+/** The showroom stays on screen during the story, so its own position is not the top of the page. */
+function scrollToSection(sectionId: string) {
+  const node = document.getElementById(sectionId)
+  if (!node) return
+  const top = sectionId === 'home' ? 0 : node.getBoundingClientRect().top + scrollY
+  const instant = reduced.matches || (!!app && story.crosses(scrollY, top))
+  if (sectionId === 'home') window.scrollTo({ top, behavior: instant ? 'instant' : 'smooth' })
+  else node.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' })
 }
+function jumpSection(sectionId: string) {
+  fromHome(() => scrollToSection(sectionId))
+}
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]')
+  if (!link || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  const id = link.hash.slice(1)
+  const node = document.getElementById(id)
+  if (!node) return
+  e.preventDefault()
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash)
+  scrollToSection(id)
+  // Continue keyboard navigation from the section, as a normal link would.
+  node.tabIndex = -1
+  node.focus({ preventScroll: true })
+})
 function runSearchAction(action: SearchAction) {
   if (action.kind === 'shoe') {
     openConfigured(action.index, {
@@ -409,12 +454,7 @@ function runSearchAction(action: SearchAction) {
     } else if (action.cmd === 'sound') {
       el('sound').click()
     } else if (action.cmd === 'replay') {
-      if (state.inspecting) {
-        close(true)
-        setTimeout(() => replay.click(), 120)
-      } else {
-        replay.click()
-      }
+      fromHome(() => replay.click())
     } else if (action.cmd === 'spin') {
       openConfigured(state.inspecting ? focused : orbit.current, { spin: true })
     } else if (action.cmd === 'flex') {
@@ -505,6 +545,10 @@ const buildsGallery = initBuildsGallery(
   (index, custom) => openConfigured(index, { custom }),
   syncDrawerCounts,
 )
+const story = initStory(
+  () => open(orbit.current),
+  () => openConfigured(orbit.current, { explode: true }),
+)
 const dropsSection = initDropsSection((index, opts) => openConfigured(index, opts))
 const journalCare = initJournalCare((sampleIdx) => {
   const btn = document.querySelector<HTMLButtonElement>(`#textures button:nth-child(${sampleIdx + 1})`)
@@ -520,6 +564,7 @@ function syncLangUI() {
   refreshSoundLocale()
   refreshCatalogLocale()
   active(displayed)
+  story.show(products[displayed])
   viewer.refreshLocale()
   materials.refresh()
   fitFinder.refresh()
@@ -548,7 +593,7 @@ canvas.addEventListener('pointerdown', () => el('swipe').classList.add('used'), 
 const stopDrag = dragController(
   canvas,
   orbit,
-  () => state.value === 'SHOWROOM' && !drawer.open,
+  () => state.value === 'SHOWROOM' && !drawer.open && !story.telling,
   () => reduced.matches,
   (e) => {
     const i = app?.hit(e) ?? -1
@@ -560,7 +605,7 @@ function fallback() {
   const was = focused
   const leaving = state.value === 'TRANSITION_TO_SHOWROOM'
   app?.dispose()
-  app = undefined
+  app = begin = undefined
   stopDrag()
   orbit.dragging = false
   state.go('ERROR_FALLBACK')
@@ -570,6 +615,8 @@ function fallback() {
   intro = undefined
   clearIntroDom()
   el('loading').textContent = 'Image gallery'
+  // The story becomes a short static section, which moves everything below it.
+  requestAnimationFrame(() => ScrollTrigger.refresh())
   if (was >= 0) {
     orbit.select(was, true)
     active(was)
@@ -595,6 +642,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 function frame(now: number) {
   const dt = last ? (now - last) / 1000 : 0
   last = now
+  if (app && state.value === 'SHOWROOM') story.update(app, dt, visible)
   if (app && visible && !document.hidden) {
     if (
       state.value === 'SHOWROOM' &&
@@ -617,8 +665,25 @@ new IntersectionObserver(([e]) => {
     last = 0
   }
 }).observe(home)
+/** By then the browser has jumped to the linked section, or to the old position on a reload. */
+const arrived = new Promise<void>((resolve) => {
+  const settle = () =>
+    setTimeout(() => {
+      document.documentElement.classList.add('smooth')
+      resolve()
+    }, 50)
+  if (document.readyState === 'complete') settle()
+  else window.addEventListener('load', settle, { once: true })
+})
+/** Only a reload or history visit has a position to return to. */
+async function scrollRestored() {
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (visit && visit.type !== 'navigate') await arrived
+}
+/** Closing a shoe or using the logo leaves #home in the address, which is still the showroom. */
 function shouldIntroduce() {
-  return !reduced.matches && !scrollY && !location.hash
+  const home = !location.hash || location.hash === '#home'
+  return !reduced.matches && home && scrollY < innerHeight / 2
 }
 function runIntro(withAudio = false) {
   if (!app) return
@@ -704,6 +769,7 @@ replay.onclick = () => {
   orbit.select(0, true)
   sync()
   window.scrollTo({ top: 0, behavior: 'instant' })
+  app.setStory(story.place(0), () => {})
   click(520)
   runIntro(true)
 }
@@ -712,21 +778,29 @@ async function init() {
   try {
     const { Experience } = await import('./core/Experience')
     if (waiting) return
-    app = new Experience(canvas, el('pins'), orbit)
-    body.classList.add('webgl')
-    void app.upgrade(el('loading'), colors).catch(() => {
-      el('loading').textContent = 'Built-in models'
-    })
-    if (shouldIntroduce()) {
-      state.go('INTRO')
-      runIntro(false)
-    } else {
-      document.documentElement.classList.remove('intro-pending')
-      state.go('SHOWROOM')
-      syncReplay()
+    const scene = (app = new Experience(canvas, el('pins'), orbit))
+    begin = () => {
+      begin = undefined
+      body.classList.add('webgl')
+      void scene.upgrade(el('loading'), colors).catch(() => {
+        el('loading').textContent = 'Built-in models'
+      })
+      if (shouldIntroduce()) {
+        // A small offset from a reload or an early scroll must not cancel the intro.
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        state.go('INTRO')
+        runIntro(false)
+      } else {
+        document.documentElement.classList.remove('intro-pending')
+        state.go('SHOWROOM')
+        syncReplay()
+      }
+      scene.layout()
+      requestAnimationFrame(frame)
     }
-    app.layout()
-    requestAnimationFrame(frame)
+    await scene.prepare()
+    await scrollRestored()
+    begin?.()
   } catch (e) {
     console.warn('Using image gallery', e)
     fallback()

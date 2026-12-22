@@ -15,14 +15,17 @@
       property="og:description"
       content="Interactive 3D footwear showroom with 6-layer exploded inspection, Bespoke Lab customizer, X-Ray cutaway, Clay sculpt and AR preview."
     />
-    <meta property="og:image" content="/assets/thumbnails/velocity-x.webp" />
+    <meta property="og:image" content="/assets/share/showroom.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="NASOLE Velocity X in the showroom" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="NASOLE® — Beyond the surface" />
     <meta
       name="twitter:description"
       content="Interactive 3D footwear showroom by Nas with Bespoke Lab, X-Ray cutaway, Clay sculpt and AR preview."
     />
-    <meta name="twitter:image" content="/assets/thumbnails/velocity-x.webp" />
+    <meta name="twitter:image" content="/assets/share/showroom.jpg" />
     <link rel="icon" href="/nasole.svg" type="image/svg+xml" />
     <title>NASOLE® — Beyond the surface</title>
     <script type="application/ld+json">
@@ -90,10 +93,34 @@
       .intro-pending #home {
         --intro-light: 0.2;
       }
+      /* The brand bars pulse while the scene compiles. Opacity runs without the main thread. */
+      .intro-pending::after {
+        content: '';
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 42px;
+        height: 18px;
+        margin: -9px -21px;
+        background: linear-gradient(#d0ff00 0 0) 0 / 10px 100% no-repeat,
+          linear-gradient(#d0ff00 0 0) 50% / 10px 100% no-repeat,
+          linear-gradient(#d0ff00 0 0) 100% / 10px 100% no-repeat;
+        transform: skewX(-20deg);
+        opacity: 0;
+        animation: boot 0.9s 0.15s ease-in-out infinite alternate;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0.12;
+        }
+        to {
+          opacity: 0.9;
+        }
+      }
     </style>
     <script>
       if (
-        !location.hash &&
+        (!location.hash || location.hash === '#home') &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches &&
         window.WebGL2RenderingContext
       ) {
@@ -162,6 +189,7 @@
     </header>
     <div id="status" class="sr-only" role="status" aria-live="polite"></div>
     <main>
+      <div id="journey">
       <section id="home" aria-label="Footwear showroom">
         <div class="stage">
           <canvas
@@ -283,7 +311,74 @@
           </div>
           <aside id="details" aria-label="Product information" tabindex="-1"></aside>
         </div>
+        <nav id="story-nav" aria-label="Story chapters" inert>
+          <div id="story-steps"></div>
+          <a href="#collection" class="micro"
+            ><span data-i18n="storySkip">Skip to collection</span> <svg><use href="#arrow" /></svg
+          ></a>
+        </nav>
       </section>
+      <section id="story" aria-label="How the shoe is made">
+        <article class="chapter">
+          <div class="chapter-copy">
+            <div class="kicker"><i class="slashes"></i><span data-i18n="storyFormTag">Form</span></div>
+            <h2 data-i18n="storyFormTitle" data-i18n-html="true">Every <br />angle</h2>
+            <p id="story-form"></p>
+          </div>
+        </article>
+        <article class="chapter">
+          <div class="chapter-copy">
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="storyLayersTag">Construction</span>
+            </div>
+            <h2 data-i18n="storyLayersTitle" data-i18n-html="true">Taken <br />apart</h2>
+            <p id="story-layers"></p>
+            <ol id="story-layer-list"></ol>
+          </div>
+        </article>
+        <article class="chapter chapter-right">
+          <div class="chapter-copy">
+            <div class="kicker"><i class="slashes"></i><span data-i18n="storyXrayTag">X-Ray</span></div>
+            <h2 data-i18n="storyXrayTitle" data-i18n-html="true">Under <br />the skin</h2>
+            <p id="story-xray"></p>
+          </div>
+        </article>
+        <article class="chapter">
+          <div class="chapter-copy">
+            <div class="kicker">
+              <i class="slashes"></i><span data-i18n="storyStrideTag">Movement</span>
+            </div>
+            <h2 data-i18n="storyStrideTitle" data-i18n-html="true">One <br />step</h2>
+            <p data-i18n="storyStrideCopy">
+              Follow the load from heel to toe. Blue is light pressure, red is the highest. The colors
+              are an illustration, not a measurement.
+            </p>
+            <ol id="story-phases">
+              <li data-i18n="storyHeel">Heel strike</li>
+              <li data-i18n="storyMid">Midstance</li>
+              <li data-i18n="storyToe">Toe-off</li>
+            </ol>
+          </div>
+        </article>
+        <article class="chapter">
+          <div class="chapter-copy">
+            <div class="kicker"><i class="slashes"></i><span data-i18n="storyFinaleTag">Your turn</span></div>
+            <h2 data-i18n="storyFinaleTitle" data-i18n-html="true">Make it <br />yours</h2>
+            <p data-i18n="storyFinaleCopy">
+              Choose the colors, find your size and see the shoe in your own space.
+            </p>
+            <div class="hero-links">
+              <button class="primary" id="story-inspect">
+                <span>Inspect</span><svg><use href="#diag" /></svg>
+              </button>
+              <a href="#collection"
+                ><span data-i18n="viewAll">View all 5</span> <svg><use href="#arrow" /></svg
+              ></a>
+            </div>
+          </div>
+        </article>
+      </section>
+      </div>
       <section id="collection" aria-labelledby="collection-title">
         <div class="section-heading">
           <div>
