@@ -67,5 +67,5 @@ The technical checks and observed limits are in VERIFICATION.md. Production asse
 - [x] Real shadows for the leading shoe, camera-aware rim and fill light, and a floor reflection in the Dark and Light studios
 - [x] Background shader compilation before the intro with a loading mark, which removes the long stalls on first use
 - [x] Thumbnails regenerated from the new shoes, and a smaller GLB export
-- [ ] Refresh the AR files in `public/assets/ar` from the new shoes
+- [x] Refresh the AR files in `public/assets/ar` from the new shoes
 - [ ] Check frame rate and memory on physical phones
