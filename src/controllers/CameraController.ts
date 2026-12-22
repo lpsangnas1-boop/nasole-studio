@@ -213,7 +213,8 @@ export class CameraController {
       startX = lerp(w * 0.5, x, k)
       startY = lerp(portrait ? h * 0.5 : h * 0.555, y, k)
       const macroSpan = portrait ? Math.max((4.5 * h) / w, 6.2) : Math.max((5.4 * h) / w, 5.15)
-      startSpan = lerp(macroSpan, span, k)
+      // A slight push-in marks the moment the layers lock.
+      startSpan = lerp(macroSpan, span, k) * (1 - 0.024 * intro.pulse)
     }
     const cen = this.center
     const target = controls.target.copy(_startTarget).lerp(cen, t)

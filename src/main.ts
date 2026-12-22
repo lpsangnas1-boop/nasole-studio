@@ -171,6 +171,7 @@ function blockHome(blocked: boolean) {
   document.querySelector('footer')!.inert = blocked
 }
 let pendingAfterReady: (() => void) | undefined
+let pendingAfterLeave: (() => void) | undefined
 function open(i: number, tech = false, fromHistory = false) {
   finish()
   if (state.value === 'LOADING') {
@@ -178,6 +179,7 @@ function open(i: number, tech = false, fromHistory = false) {
     fallback()
   }
   if (!state.browsing || orbit.dragging || !state.go('TRANSITION_TO_FOCUS')) return
+  pendingAfterLeave = undefined
   prior = document.activeElement as HTMLElement
   returnY = fromHistory ? (history.state?.returnY ?? 0) : scrollY
   focused = i
@@ -285,6 +287,15 @@ function leave() {
     prior?.focus({ preventScroll: true })
     window.scrollTo({ top: returnY, behavior: 'instant' })
     requestAnimationFrame(() => app?.redraw())
+    // Without a transition this runs inside popstate, before the browser restores
+    // the entry's scroll position. Wait for that so it cannot undo a section jump.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const after = pendingAfterLeave
+        pendingAfterLeave = undefined
+        after?.()
+      }),
+    )
   }
   if (app) app.transition(focused, false, done)
   else done()
@@ -299,6 +310,15 @@ function close(home = false) {
   }
   history.replaceState(null, '', '#home')
   route()
+}
+// Run an action on the showroom, leaving the inspector first when it is open.
+function fromHome(action: () => void) {
+  if (!state.inspecting) {
+    action()
+    return
+  }
+  pendingAfterLeave = action
+  close(true)
 }
 function route() {
   if (state.value === 'LOADING') return
@@ -371,16 +391,10 @@ const comparator = initCompare((i) => {
 })
 const arDialog = initAR()
 function jumpSection(sectionId: string) {
-  const scrollTarget = () => {
+  fromHome(() => {
     const node = document.getElementById(sectionId)
     node?.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'start' })
-  }
-  if (state.inspecting) {
-    close(true)
-    setTimeout(scrollTarget, 80)
-  } else {
-    scrollTarget()
-  }
+  })
 }
 function runSearchAction(action: SearchAction) {
   if (action.kind === 'shoe') {
@@ -409,12 +423,7 @@ function runSearchAction(action: SearchAction) {
     } else if (action.cmd === 'sound') {
       el('sound').click()
     } else if (action.cmd === 'replay') {
-      if (state.inspecting) {
-        close(true)
-        setTimeout(() => replay.click(), 120)
-      } else {
-        replay.click()
-      }
+      fromHome(() => replay.click())
     } else if (action.cmd === 'spin') {
       openConfigured(state.inspecting ? focused : orbit.current, { spin: true })
     } else if (action.cmd === 'flex') {

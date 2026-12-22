@@ -32,7 +32,16 @@ const file = Buffer.concat([
   header(tetra.byteLength, 0x004e4942),
   Buffer.from(tetra.buffer),
 ])
-const server = await createServer({ server: { host: '127.0.0.1', port: 5179, strictPort: true } })
+// Expose the app's own Three.js instance to the page.
+const three = {
+  name: 'harness-three',
+  resolveId: (id) => (id === '/harness-three.js' ? id : undefined),
+  load: (id) => (id === '/harness-three.js' ? "export * from 'three'" : undefined),
+}
+const server = await createServer({
+  plugins: [three],
+  server: { host: '127.0.0.1', port: 5179, strictPort: true },
+})
 await server.listen()
 const browser = await chromium.launch({
   executablePath:
@@ -174,6 +183,107 @@ try {
     return report
   })
   console.table(stats)
+  // Browser tests use the software path, so compile and drive the hardware shaders here.
+  const effects = await page.evaluate(async () => {
+    const T = await import('/harness-three.js')
+    const { World } = await import('/src/world/World.ts')
+    const { StudioController } = await import('/src/world/StudioMode.ts')
+    const { shoeEffects } = await import('/src/world/ShoeEffects.ts')
+    const { recolor, separate } = await import('/src/controllers/ProductControls.ts')
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const renderer = new T.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true })
+    renderer.setSize(160, 100, false)
+    const world = new World(renderer, false, 64, false)
+    const slot = world.mounts[0]
+    const fx = shoeEffects(slot.model)
+    const studio = new StudioController()
+    const camera = new T.PerspectiveCamera(38, 1.6, 0.025, 60)
+    camera.position.set(0, 1.87, 6.66)
+    camera.lookAt(0, 0.9, 2.35)
+    camera.updateMatrixWorld()
+    const gl = renderer.getContext()
+    const draw = () => {
+      renderer.render(world.scene, camera)
+      const px = new Uint8Array(160 * 100 * 4)
+      gl.readPixels(0, 0, 160, 100, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      return px
+    }
+    const differs = (a, b) => a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 12 ? 1 : 0), 0) > 200
+    const fabric = () => {
+      let mat
+      slot.model.traverse((o) => {
+        if (o.material?.userData.slot === 'fabric') mat ??= o.material
+      })
+      return mat
+    }
+    const hex = () => '#' + fabric().color.getHexString()
+    const colors = slot.p.colorways.map((c) => c.colors.fabric)
+    const report = {}
+
+    world.pose(0, 0)
+    const start = draw()
+    let ready = false
+    for (let i = 0; i < 200 && !ready; i++) {
+      world.mirror.update(renderer, camera, 0, 1, 0.5, () => {})
+      ready = world.mirror.cost.triangles > 0
+      if (!ready) await wait(20)
+    }
+    report.reflection = ready && differs(start, draw())
+
+    recolor(slot, 2, () => {})
+    report.sweepStarts = fx.sweeping && hex() === colors[2]
+    await wait(500)
+    const during = draw()
+    await wait(900)
+    report.sweepEnds = !fx.sweeping && differs(during, draw())
+
+    const plain = draw()
+    for (const mode of ['xray', 'clay']) {
+      studio.apply(world, slot, mode, 1, 0)
+      report[mode] = differs(plain, draw())
+      studio.apply(world, slot, 'dark', 1, 0)
+      report[mode + 'Restored'] = hex() === colors[2] && !fabric().transparent && fabric().depthWrite
+    }
+    // A color chosen between two visits must survive the second one.
+    recolor(slot, 1, () => {}, false)
+    for (const mode of ['xray', 'clay']) {
+      studio.apply(world, slot, mode, 1, 0)
+      studio.apply(world, slot, 'dark', 1, 0)
+      report[mode + 'KeepsColor'] = hex() === colors[1]
+    }
+    studio.apply(world, slot, 'xray', 1, 0)
+    separate(slot, 0)
+    studio.keepInsertsVisible(slot)
+    report.inserts = slot.model.getObjectByName('Core').visible
+    studio.apply(world, slot, 'dark', 1, 0)
+    report.insertsHidden = !slot.model.getObjectByName('Core').visible
+    // Flex with real shadows, so the depth shader is compiled as well.
+    renderer.shadowMap.enabled = world.lights.key.castShadow = true
+    const rest = draw()
+    fx.flex({ heel: 1, mid: 0.4, fore: 0.8, bend: 1 })
+    report.flex = differs(rest, draw())
+    fx.flex({ heel: 0, mid: 0, fore: 0, bend: 0 })
+    report.flexRestored = !differs(rest, draw())
+    const heights = () => slot.model.children[0].children.map((o) => o.position.y)
+    separate(slot, 1)
+    const open = heights()
+    const shown = draw()
+    fx.setGlow(1, 1, 0)
+    report.edgeLight = differs(shown, draw())
+    separate(slot, [1, 1, 1, 1, 1, 1])
+    report.fractions = heights().every((y, i) => y === open[i])
+    separate(slot, [0.5, 0, 0, 0, 0, 0.5])
+    report.insertsStay = slot.model.getObjectByName('Core').visible
+    separate(slot, 0)
+    fx.setGlow(0, 0)
+    report.programs = renderer.info.programs.every((p) => !p.diagnostics)
+    report.gl = gl.getError() === 0
+    world.disposeEnvs()
+    renderer.dispose()
+    return report
+  })
+  for (const [name, ok] of Object.entries(effects)) assert.equal(ok, true, 'Shader effects: ' + name)
+  console.log('Sweep, hologram, clay, reflection, flex, edge light and restored finishes passed')
   console.log('GLB load, reuse, material isolation, layer checks, assembly and missing file passed')
 } finally {
   await browser.close()

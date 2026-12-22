@@ -54,3 +54,9 @@ The technical checks and observed limits are in VERIFICATION.md. Production asse
 - [x] Progressive slot construction (`World.ensure`), zero-GC per-frame vectors/raycasters, Vite 8 vendor splitting (`three-vendor` / `gsap-vendor`), Quality tiers (`Auto` / `Ultra` 2.0× DPR / `Eco`) and toggleable 3D Telemetry HUD
 - [x] PBR upgrade: 256×256 zero-GC normal/roughness maps, GPU anisotropy up to 8×, woven Carbon Twill shank with clearcoat & iridescence, lazy Dual PMREM EnvMap (Dark + Daylight), Dynamic Accent Rim-Light, selective PCF soft ground shadows and Clay Sculpt mode (`C`)
 - [x] 3D Studio Pro tools: Auto-Turntable `Spin 360°` (`T`), 360° `.webm` clip recorder (`MediaRecorder`), and biomechanical `Flex / Stride` simulation (`F`)
+
+## 3D effects
+
+- [x] Toe-to-heel light sweep for color changes, X-ray hologram with a moving scan, pedestal reflection, light shaft, dust and running LED ring
+- [x] Adaptive resolution no longer drops while the scene is idle, and leaving X-Ray or Clay keeps the latest color
+- [x] Staggered layer separation with edge light and core pulse, intro light wave that raises the pedestals, and regional Flex compression with pressure colors

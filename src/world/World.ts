@@ -6,6 +6,9 @@ import { footwear } from './ProceduralFootwear'
 import { simplifyLighting } from './SoftwareLighting'
 import { FocusStage } from './FocusStage'
 import { baseRimColor, createDaylightEnv, lightLevels, studio, type StudioLights } from './Lighting'
+import { ShoeEffects, shoeEffects } from './ShoeEffects'
+import { Atmosphere } from './Atmosphere'
+import { FloorMirror } from './FloorMirror'
 import { SETTLED_INTRO, type IntroState } from '../core/intro'
 
 const acid = new T.Color(0xd0ff00)
@@ -44,7 +47,7 @@ export function mount(p: Product, i: number, rich = true, buildNow = true) {
   const group = new T.Group(),
     pivot = new T.Group(),
     shafts = new T.Group(),
-    { base, light } = pedestal(i)
+    { base, light, run } = pedestal(i, rich)
   const lift = piston(),
     contact = shadow(3.66, 1.49, 0.95),
     direct = shadow(3.25, 1.28, 0.99),
@@ -52,6 +55,7 @@ export function mount(p: Product, i: number, rich = true, buildNow = true) {
   ground.position.y = 0.009
   const model = buildNow ? normalize(footwear(p, rich), p) : new T.Group()
   if (buildNow) enableShadows(model)
+  if (buildNow && rich) new ShoeEffects(model)
   else model.userData.height = 1.15
   pivot.add(model)
   pivot.position.y = 0.432
@@ -68,6 +72,7 @@ export function mount(p: Product, i: number, rich = true, buildNow = true) {
     group,
     base,
     light,
+    run,
     pivot,
     shafts,
     model,
@@ -91,6 +96,8 @@ export class World {
   lights?: StudioLights
   mounts: Mount[]
   inspection = new FocusStage()
+  atmosphere?: Atmosphere
+  mirror?: FloorMirror
   private renderer: T.WebGLRenderer
   private soft: boolean
   private pmremSize: number
@@ -112,6 +119,11 @@ export class World {
     this.scene.add(this.shelf, this.base, this.inspection)
     this.mounts.forEach((slot) => this.shelf.add(slot.group))
     if (soft) simplifyLighting(this.scene)
+    else {
+      this.atmosphere = new Atmosphere()
+      this.scene.add(this.atmosphere)
+      this.mirror = new FloorMirror(this)
+    }
     this.setAccentColor(products[0].colorways[0].colors.accent)
     this.pose(0)
   }
@@ -122,6 +134,7 @@ export class World {
     const built = normalize(footwear(slot.p, !this.soft), slot.p)
     enableShadows(built)
     if (this.soft) simplifyLighting(built)
+    else new ShoeEffects(built)
     slot.pivot.remove(slot.model)
     slot.model = built
     slot.pivot.add(built)
@@ -158,6 +171,8 @@ export class World {
   }
 
   disposeEnvs() {
+    for (const slot of this.mounts) shoeEffects(slot.model)?.dispose()
+    this.mirror?.dispose()
     this.env?.dispose()
     this.daylightEnv?.dispose()
   }
@@ -168,10 +183,10 @@ export class World {
     this.base.rotation.y = -index * angle - intro.spin * angle * 1.45 * (1 - focus)
     this.base.position.y = -2 * focus - 0.95 * (1 - intro.stage)
     this.base.visible = focus < 0.98
-    this.scene.environmentIntensity = (0.39 + 0.11 * focus) * (0.26 + 0.74 * intro.lights)
+    this.scene.environmentIntensity = (0.39 + 0.11 * focus) * (0.26 + 0.74 * intro.lights + 0.5 * intro.pulse)
     if (this.lights) {
-      this.lights.key.intensity = lightLevels.key * (0.2 + 0.8 * intro.lights + 0.24 * intro.pulse)
-      this.lights.rim.intensity = lightLevels.rim * (1.32 - 0.32 * intro.lights + 0.36 * intro.pulse)
+      this.lights.key.intensity = lightLevels.key * (0.2 + 0.8 * intro.lights + 0.55 * intro.pulse)
+      this.lights.rim.intensity = lightLevels.rim * (1.32 - 0.32 * intro.lights + 0.8 * intro.pulse)
       this.lights.fill.intensity = lightLevels.fill * (0.16 + 0.84 * intro.lights)
       this.lights.hemi.intensity = lightLevels.hemi * (0.18 + 0.82 * intro.lights)
     }
@@ -188,11 +203,8 @@ export class World {
       const outerReveal =
         i === 0
           ? 1
-          : T.MathUtils.smoothstep(
-              intro.stage,
-              0.08 + 0.16 * (ringDist - 1),
-              0.72 + 0.14 * (ringDist - 1),
-            )
+          : // Each pedestal rises as the light wave reaches it.
+            T.MathUtils.smoothstep(intro.wave, 0.02 + 0.26 * (ringDist - 1), 0.74 + 0.24 * (ringDist - 1))
       const active = weight > 0.999
       const visible = (focus < 0.95 || active) && (i === 0 || outerReveal > 0.005)
       if (visible && !slot.ready) this.ensure(i)

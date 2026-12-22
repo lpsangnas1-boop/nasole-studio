@@ -18,11 +18,24 @@ import {
   type QualitySettings,
   type QualityTier,
 } from './quality'
-import { NEUTRAL_STRIDE, TURNTABLE_SPEED, sampleStride } from './motion3d'
+import {
+  LAYER_CLOSE_SEC,
+  LAYER_OPEN_SEC,
+  NEUTRAL_STRIDE,
+  TURNTABLE_SPEED,
+  blendStride,
+  layerTravel,
+  sampleStride,
+} from './motion3d'
 import { recordTurntableClip, type ClipHandle } from './recorder'
+import { FrameMeter } from './frameMeter'
+import { LOAD_CENTERS, shoeEffects } from '../world/ShoeEffects'
 import type { ResourceManager } from './ResourceManager'
 import type { Hotspot, View, Layer, Product, Slot } from '../data/products'
 import type { Orbit } from '../controllers/Orbit'
+
+const _white = new T.Color(0xffffff)
+const _load = new T.Color(0xb8ff2e)
 
 export interface TelemetrySnapshot {
   fps: number
@@ -53,9 +66,10 @@ export class Experience {
   private buffer?: MotionBuffer
   private software = false
   private moving = false
-  private lastDraw = 0
-  private frames = 0
-  private elapsed = 0
+  private meter = new FrameMeter()
+  private ambient = 0
+  private lit = 0
+  private pulse = { value: 1 }
   private dpr = 1
   private quality: QualitySettings
   private orbit: Orbit
@@ -64,6 +78,9 @@ export class Experience {
   private onSpinChange?: (on: boolean) => void
   private flexActive = false
   private flexPhase = 0
+  private flexLevel = 0
+  private stride = NEUTRAL_STRIDE
+  private fractions: number[] = []
   private onFlexEnergy?: (pct: number) => void
   private activeClip?: ClipHandle
   private raycaster = new T.Raycaster()
@@ -180,6 +197,7 @@ export class Experience {
     this.renderer.setPixelRatio(this.dpr)
     this.applyAnisotropy(this.quality.anisotropy)
     this.syncShadowState()
+    this.syncAtmosphere()
     this.redraw()
   }
 
@@ -203,6 +221,42 @@ export class Experience {
       this.amount.focus >= 0.92 &&
       this.studio.mode !== 'xray'
     )
+  }
+
+  private get livelyShowroom() {
+    return this.quality.effects && this.amount.focus < 0.5
+  }
+
+  private syncAtmosphere() {
+    const { stage, lights, pulse } = this.introState
+    const ring = this.pulse.value < 1 ? Math.sin(Math.PI * this.pulse.value) : 0
+    const level = this.quality.effects
+      ? stage * lights * (1 - T.MathUtils.smoothstep(this.amount.focus, 0, 0.45))
+      : 0
+    const buffer = this.renderer.domElement
+    this.world.atmosphere?.set(level, Math.max(ring, pulse), buffer.height, this.introState.wave)
+  }
+
+  // Run light around the ring of the shoe that has just come to the front.
+  private lightRing(index: number) {
+    if (this.lit === index) return
+    this.world.mounts[this.lit].run.value = 1
+    this.lit = index
+    gsap.killTweensOf(this.pulse)
+    this.pulse.value = 1
+    if (reduced.matches || this.software || !this.livelyShowroom) return
+    const { run } = this.world.mounts[index]
+    run.value = this.pulse.value = 0
+    gsap.to(this.pulse, {
+      value: 1,
+      duration: 0.95,
+      ease: 'power2.out',
+      onUpdate: () => {
+        run.value = this.pulse.value
+        this.syncAtmosphere()
+        this.redraw()
+      },
+    })
   }
 
   private syncShadowState() {
@@ -231,14 +285,37 @@ export class Experience {
 
   setFlex(on: boolean, onEnergy?: (pct: number) => void) {
     if (onEnergy) this.onFlexEnergy = onEnergy
-    const next = on && this.amount.focus > 0.9 && this.amount.spread < 0.05
-    this.flexActive = next
-    if (!next) {
-      this.flexPhase = 0
-      this.applyFlexPose(this.current, NEUTRAL_STRIDE)
-      this.onFlexEnergy?.(0)
-    }
+    // From a separated shoe this waits for the layers to close. See updateFlex.
+    this.flexActive = on && this.amount.focus > 0.9
+    if (!this.flexActive) this.onFlexEnergy?.(0)
     this.redraw()
+  }
+
+  /** Stop at once, before another shoe becomes current. */
+  private haltFlex() {
+    this.setFlex(false)
+    this.flexLevel = this.flexPhase = 0
+    this.applyFlexPose(this.current, NEUTRAL_STRIDE)
+  }
+
+  private updateFlex(dt: number) {
+    const wanted = this.flexActive && this.amount.focus >= 0.99 && this.amount.spread < 0.05 ? 1 : 0
+    if (!wanted && !this.flexLevel) return
+    if (reduced.matches) {
+      // Show one loaded midstance pose instead of a loop.
+      if (this.flexLevel === wanted) return
+      this.flexLevel = wanted
+      this.flexPhase = 0.4
+    } else {
+      if (!this.flexLevel) this.flexPhase = 0.92
+      const step = (dt || 1 / 60) / 0.3
+      this.flexLevel = T.MathUtils.clamp(this.flexLevel + (wanted ? step : -step), 0, 1)
+      this.flexPhase = (this.flexPhase + (dt || 1 / 60) * 0.62) % 1
+    }
+    const sample = blendStride(sampleStride(this.flexPhase), this.flexLevel)
+    this.applyFlexPose(this.current, sample)
+    if (this.flexActive) this.onFlexEnergy?.(Math.round(sample.energyPct))
+    this.dirty = true
   }
 
   get flexing() {
@@ -247,6 +324,16 @@ export class Experience {
 
   private applyFlexPose(slot: World['mounts'][number], sample = NEUTRAL_STRIDE) {
     if (!slot.ready) return
+    this.stride = sample
+    const effects = shoeEffects(slot.model)
+    if (effects) {
+      // The shader compresses and bends the shoe. The body only rocks on its heel and lifts.
+      const tilt = 0.15 * sample.rock
+      effects.flex(sample)
+      slot.model.rotation.z = -tilt
+      slot.model.position.y = 1.42 * slot.model.scale.x * Math.sin(tilt) + 0.17 * sample.flight
+      return
+    }
     slot.model.rotation.z = sample.pitch
     slot.model.position.y = sample.lift
     slot.model.scale.y = slot.model.scale.x * sample.squashY
@@ -320,10 +407,21 @@ export class Experience {
   layout = () => {
     const { focus, intro } = this.amount
     const state = (this.introState = this.introActive ? sampleIntro(intro) : SETTLED_INTRO)
-    if (focus === 0 && this.introActive) separate(this.world.mounts[0], state.spread)
+    if (focus === 0 && this.introActive) {
+      const lead = this.world.mounts[0]
+      separate(lead, state.spread)
+      // Edge light draws the layers out of the dark, and a scan runs to the heel before lock-in.
+      shoeEffects(lead.model)?.setGlow(
+        0.5 * Math.min(1, state.spread * 1.4) + 1.5 * state.pulse,
+        Math.min(1, state.spread * 1.6),
+        -1.9 + 3.8 * (state.progress / 0.6),
+      )
+    }
     this.world.pose(this.orbit.position, focus, state)
     this.studio.applyLighting(this.world, focus)
     this.syncShadowState()
+    this.lightRing(this.orbit.current)
+    this.syncAtmosphere()
     this.rig.layout(focus, state)
     this.redraw()
   }
@@ -345,13 +443,19 @@ export class Experience {
           this.introActive = false
           this.amount.intro = 1
           this.introState = SETTLED_INTRO
-          separate(this.world.mounts[0], 0)
+          this.closeIntro()
           this.layout()
           onStep?.(SETTLED_INTRO)
           done()
         },
       })
       .to(this.amount, { intro: 1, duration: duration(INTRO_DURATION), ease: 'none' })
+  }
+
+  private closeIntro() {
+    const lead = this.world.mounts[0]
+    separate(lead, 0)
+    shoeEffects(lead.model)?.setGlow(0, 0)
   }
 
   finish() {
@@ -363,12 +467,12 @@ export class Experience {
     this.activeClip?.cancel()
     this.activeClip = undefined
     this.setSpin(false)
-    this.setFlex(false)
+    this.haltFlex()
     if (this.introActive) {
       this.introActive = false
       this.amount.intro = 1
       this.introState = SETTLED_INTRO
-      separate(this.world.mounts[0], 0)
+      this.closeIntro()
     }
     if (!into) this.studio.reset(this.world, this.amount.spread)
     const slot = this.world.ensure(index)
@@ -435,7 +539,7 @@ export class Experience {
   }
 
   setStudioMode(mode: StudioMode) {
-    this.studio.apply(this.world, this.current, mode, this.amount.focus, this.amount.spread)
+    this.studio.apply(this.world, this.current, mode, this.amount.focus, this.amount.spread, this.redraw)
     this.syncShadowState()
     this.redraw()
   }
@@ -566,7 +670,7 @@ export class Experience {
   }
 
   compare(index: number, exploded: boolean) {
-    this.setFlex(false)
+    this.haltFlex()
     const progress = this.amount.spread
     this.pins.clear()
     this.spread(0)
@@ -578,7 +682,7 @@ export class Experience {
     this.rig.expand(exploded)
     this.rig.matchProduct(...this.heights(slot))
     this.spread(exploded ? progress || 1 : 0)
-    this.studio.apply(this.world, slot, this.studio.mode, 1, this.amount.spread)
+    this.studio.apply(this.world, slot, this.studio.mode, 1, this.amount.spread, this.redraw)
     this.syncShadowState()
     this.redraw()
   }
@@ -591,15 +695,36 @@ export class Experience {
     if (open) this.pins.labels(slot, choose)
     this.rig.look(open ? 'EXPLODED_VIEW' : 'PRODUCT_FOCUS', slot.p)
     gsap.killTweensOf(this.amount, 'spread')
+    const effects = shoeEffects(slot.model)
+    const target = open ? 1 : 0
+    const from = [...this.fractions]
+    effects?.flare(open ? 0.95 : 0.4, open, this.redraw)
+    const { redraw } = this
+    const move = (time: number) => {
+      const count = layers(slot).length
+      this.fractions = separate(
+        slot,
+        time >= 1
+          ? target
+          : Array.from({ length: count }, (_, i) => {
+              const start = from[i] ?? 1 - target
+              return start + (target - start) * layerTravel(time, i, count, open)
+            }),
+      )
+      this.studio.keepInsertsVisible(slot)
+      changed(this.amount.spread)
+      redraw()
+    }
     gsap.to(this.amount, {
-      spread: open ? 1 : 0,
-      duration: duration(0.82),
-      ease: motion.ease,
-      onUpdate: () => {
-        separate(slot, this.amount.spread)
-        this.studio.keepInsertsVisible(slot)
-        changed(this.amount.spread)
-        this.redraw()
+      spread: target,
+      duration: duration(open ? LAYER_OPEN_SEC : LAYER_CLOSE_SEC),
+      ease: open ? 'power2.out' : 'power2.in',
+      // The slider follows the eased value. Each layer keeps its own timing.
+      onUpdate(this: gsap.core.Tween) {
+        move(reduced.matches ? 1 : this.progress())
+      },
+      onComplete: () => {
+        if (!open) effects?.flare(1.5, false, redraw)
       },
     })
   }
@@ -622,7 +747,8 @@ export class Experience {
     if (value > 0.02 && this.flexActive) this.setFlex(false)
     gsap.killTweensOf(this.amount, 'spread')
     this.amount.spread = value
-    separate(this.current, value)
+    this.fractions = separate(this.current, value)
+    shoeEffects(this.current.model)?.setGlow(value > 0.05 ? 0.22 : 0, value > 0.05 ? 1 : 0)
     this.studio.keepInsertsVisible(this.current)
     this.redraw()
   }
@@ -639,16 +765,13 @@ export class Experience {
 
   draw(dt: number) {
     const clampedDt = Math.min(0.05, Math.max(0, dt || 0))
+    const rate = this.meter.tick(dt)
+    if (rate !== undefined) this.adapt(rate)
+    this.animateAmbient(clampedDt)
     if (this.spinActive && this.amount.focus >= 0.99 && this.rig.controls.enabled && !this.activeClip) {
       this.rig.spin(TURNTABLE_SPEED * (clampedDt || 1 / 60))
     }
-    if (this.flexActive && this.amount.focus >= 0.99 && this.amount.spread < 0.05) {
-      this.flexPhase = (this.flexPhase + (clampedDt || 1 / 60) * 0.72) % 1
-      const sample = sampleStride(this.flexPhase)
-      this.applyFlexPose(this.current, sample)
-      this.onFlexEnergy?.(sample.energyPct)
-      this.dirty = true
-    }
+    this.updateFlex(clampedDt)
     this.rig.tick()
     if (this.disposed) return
     if (this.software) {
@@ -663,12 +786,7 @@ export class Experience {
       }
     }
     if (!this.dirty) return
-    const now = performance.now()
-    if (!this.lastDraw || now - this.lastDraw > 1500) {
-      this.elapsed = 0
-      this.frames = 0
-    } else dt = (now - this.lastDraw) / 1000
-    this.lastDraw = now
+    this.dirty = false
     const { renderer: r, world, rig } = this
     const pose = rig.angles()
     if (this.amount.focus > 0 && this.anglesEl) this.anglesEl.textContent = pose.text
@@ -680,36 +798,73 @@ export class Experience {
       this.current.p.explosion?.Outsole ?? 0,
       this.shadowsActive(),
     )
+    this.syncSweepGlow()
+    const settled = this.introActive ? 0 : 1 - T.MathUtils.smoothstep(this.amount.focus, 0, 0.3)
+    const offset = Math.abs(this.orbit.position - Math.round(this.orbit.position))
+    world.mirror?.update(
+      r,
+      rig.camera,
+      this.orbit.current,
+      this.quality.effects ? settled * (1 - T.MathUtils.smoothstep(offset, 0.02, 0.3)) : 0,
+      clampedDt,
+      this.redraw,
+    )
     if (this.buffer && this.moving) this.buffer.render(r, world.scene, rig.camera)
     else r.render(world.scene, rig.camera)
     this.pins.update(this.current, rig)
-    this.dirty = false
+    this.meter.drawn()
     const { render, memory } = r.info
     Object.assign(this.stats, {
-      calls: render.calls,
-      triangles: render.triangles,
+      calls: render.calls + (world.mirror?.cost.calls ?? 0),
+      triangles: render.triangles + (world.mirror?.cost.triangles ?? 0),
       textures: memory.textures,
       geometries: memory.geometries,
     })
-    this.elapsed += dt
-    this.frames++
-    if (this.elapsed >= 1 && this.frames > 3) {
-      const rate = (this.stats.fps = Math.round(this.frames / this.elapsed))
-      if (!this.software && this.quality.adaptive) {
-        const next = T.MathUtils.clamp(
-          this.dpr + (rate < 30 ? -0.2 : rate > 55 ? 0.1 : 0),
-          this.quality.minDpr,
-          this.quality.maxDpr,
-        )
-        if (Math.abs(this.dpr - next) > 0.01) {
-          this.dpr = next
-          r.setPixelRatio(next)
-          this.redraw()
-        }
-      }
-      this.frames = 0
-      this.elapsed = 0
+  }
+
+  private adapt(rate: number) {
+    this.stats.fps = rate
+    if (this.software || !this.quality.adaptive) return
+    const { minDpr, maxDpr } = this.quality
+    const step = rate < 30 ? -0.2 : rate > 55 ? 0.1 : 0
+    // The maximum drops below the usual minimum on displays under 0.85x, as when zoomed out.
+    const next = T.MathUtils.clamp(this.dpr + step, Math.min(minDpr, maxDpr), maxDpr)
+    if (Math.abs(this.dpr - next) <= 0.01) return
+    this.dpr = next
+    this.renderer.setPixelRatio(next)
+    this.syncAtmosphere()
+    this.redraw()
+  }
+
+  // Continuous motion: dust in the showroom at up to 30 fps, and the scan that runs
+  // through an X-ray or separated shoe.
+  private animateAmbient(dt: number) {
+    if (this.quality.effects && this.amount.focus > 0) {
+      if (shoeEffects(this.current.model)?.tick(dt)) this.redraw()
     }
+    if (!this.livelyShowroom || reduced.matches || !this.world.atmosphere?.visible) return
+    this.ambient += dt
+    if (this.ambient < 1 / 31) return
+    this.world.atmosphere.advance(this.ambient)
+    this.ambient = 0
+    this.redraw()
+  }
+
+  private syncSweepGlow() {
+    const slot = this.current
+    const sweep = shoeEffects(slot.model)?.front
+    const root = slot.model.children[0]
+    if (!sweep || !root) return this.world.inspection.glow(0, 0, _white)
+    const place = (x: number) => (x + root.position.x) * slot.model.scale.x
+    if (sweep.strength > 0) {
+      const strength = 0.5 * sweep.strength * (1 - this.amount.spread)
+      return this.world.inspection.glow(place(sweep.x), strength, sweep.color)
+    }
+    // During a stride the pool follows the center of pressure.
+    const loads = [this.stride.heel, this.stride.mid, this.stride.fore]
+    const total = loads[0] + loads[1] + loads[2]
+    const center = loads.reduce((sum, load, i) => sum + load * LOAD_CENTERS[i], 0) / (total || 1)
+    this.world.inspection.glow(place(center), 0.42 * Math.min(1, total), _load)
   }
 
   dispose() {
@@ -718,6 +873,7 @@ export class Experience {
     this.activeClip?.cancel()
     this.cameraAnimation?.kill()
     gsap.killTweensOf(this.amount)
+    gsap.killTweensOf(this.pulse)
     this.observer.disconnect()
     this.rig.dispose()
     this.pins.clear()

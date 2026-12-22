@@ -390,6 +390,16 @@ try {
   assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'true')
   await normal.click('#flex-toggle')
   assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'false')
+  // Flex reassembles a separated shoe first, and technology pins stop it.
+  await normal.click('#explode')
+  await normal.waitForFunction(() => document.querySelector('#slider').value === '100')
+  await normal.click('#flex-toggle')
+  assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'true')
+  await normal.waitForFunction(() => document.querySelector('#slider').value === '0')
+  await normal.waitForFunction(() => /[1-9]\d*%/.test(document.querySelector('#flex-toggle').textContent))
+  await normal.click('#features')
+  assert.equal(await normal.getAttribute('#flex-toggle', 'aria-pressed'), 'false')
+  await normal.click('#features')
   await normal.click('#quality-cycle')
   assert.match(await normal.innerText('#quality-cycle'), /ultra/i)
   await normal.click('#quality-cycle')
@@ -472,8 +482,17 @@ try {
   await normal.click('#promo-apply')
   await normal.click('.ship-group button[data-ship="express"]')
   assert.match(await normal.innerText('#subtotal'), /NASOLE10/)
+  // Recipient text must stay text, both in the re-rendered inputs and on the receipt.
+  const hostile = '"><img class="injected" alt="x">'
+  for (const id of ['name', 'email', 'city']) await normal.fill('#rec-' + id, hostile)
+  await normal.click('.ship-group button[data-ship="express"]')
+  for (const id of ['name', 'email', 'city'])
+    assert.equal(await normal.inputValue('#rec-' + id), hostile)
+  assert.equal(await normal.locator('.injected').count(), 0)
   await normal.click('#continue')
   await normal.waitForSelector('#drawer.receipt')
+  assert.equal(await normal.locator('.injected').count(), 0)
+  assert.ok((await normal.innerText('#items')).includes(hostile + ' · ' + hostile))
   assert.match(await normal.innerText('#items'), /NASOLE10/)
   await normal.click('#drawer-tabs button[data-tab="orders"]')
   assert.ok((await normal.locator('#items .order-card').count()) >= 1)
@@ -540,6 +559,44 @@ try {
   await normal.locator('#care').scrollIntoViewIfNeeded()
   await normal.fill('#faq-search', 'NASOLE10')
   assert.equal(await normal.locator('#faq-list .faq-item').count(), 1)
+  // Palette actions chosen in the inspector run after the animated return, from
+  // a showroom visit and from a direct link.
+  const paletteRun = async (query, page = normal) => {
+    await page.keyboard.press('Control+k')
+    await page.waitForSelector('#search-dialog[open]')
+    await page.fill('#search-input', query)
+    await page.keyboard.press('Enter')
+  }
+  const dropsInView = (page = normal) =>
+    page.waitForFunction(() => {
+      const top = document.getElementById('drops').getBoundingClientRect().top
+      return !document.body.classList.contains('focus') && scrollY > 0 && top >= 0 && top < 150
+    })
+  await paletteRun('EU 42')
+  await normal.waitForSelector('.ready')
+  await paletteRun('drops')
+  await dropsInView()
+  await normal.goto(url + '#shoe/drift')
+  await normal.waitForSelector('.ready')
+  await paletteRun('drops')
+  await dropsInView()
+  await paletteRun('EU 42')
+  await normal.waitForSelector('.ready')
+  await paletteRun('replay')
+  await normal.waitForSelector('#skip', { state: 'visible' })
+  await normal.click('#skip')
+  await normal.waitForSelector('#skip', { state: 'hidden' })
+  // With reduced motion the return is immediate, so browser scroll restoration must not win.
+  const still = await makePage()
+  await still.goto(url)
+  await still.waitForSelector('body.webgl')
+  await still.click('#inspect')
+  await still.waitForSelector('.ready')
+  await paletteRun('drops', still)
+  await dropsInView(still)
+  await still.waitForTimeout(300)
+  await dropsInView(still)
+  await still.close()
   console.log(
     'Cinematic intro, early skip, Group A + Group B + Group C Flagship Tabs & Search suite passed',
   )

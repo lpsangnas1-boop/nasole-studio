@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { baseRimColor, lightLevels } from './Lighting'
+import { shoeEffects } from './ShoeEffects'
 import type { Mount, World } from './World'
 
 export type StudioMode = 'dark' | 'daylight' | 'xray' | 'clay'
@@ -52,6 +53,9 @@ export class StudioController {
   }
 
   private restoreSlot(slot: Mount, spread: number) {
+    const effects = shoeEffects(slot.model)
+    effects?.hologram(false, () => {})
+    effects?.setMatte(false)
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -81,14 +85,22 @@ export class StudioController {
             m.iridescence = prev.iridescence
           }
           m.needsUpdate = true
+          // Colors can change before the next visit, so take a new snapshot then.
+          this.saved.delete(m)
         }
       })
     }
   }
 
-  private applyXray(slot: Mount) {
+  private applyXray(slot: Mount, redraw: () => void) {
     const root = slot.model.children[0]
     if (!root) return
+    const effects = shoeEffects(slot.model)
+    if (effects) {
+      this.showInserts(slot)
+      effects.hologram(true, redraw)
+      return
+    }
     const hasInserts = root.children.some((c) => c.name === 'Core' || c.name === 'Shank')
     for (const layer of root.children) {
       const insert = layer.name === 'Core' || layer.name === 'Shank'
@@ -124,6 +136,7 @@ export class StudioController {
   }
 
   private applyClay(slot: Mount) {
+    shoeEffects(slot.model)?.setMatte(true)
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -155,7 +168,10 @@ export class StudioController {
   }
 
   keepInsertsVisible(slot: Mount) {
-    if (this.mode !== 'xray') return
+    if (this.mode === 'xray') this.showInserts(slot)
+  }
+
+  private showInserts(slot: Mount) {
     const root = slot.model.children[0]
     if (!root) return
     for (const layer of root.children) {
@@ -218,7 +234,14 @@ export class StudioController {
     }
   }
 
-  apply(world: World, slot: Mount | undefined, mode: StudioMode, focus: number, spread: number) {
+  apply(
+    world: World,
+    slot: Mount | undefined,
+    mode: StudioMode,
+    focus: number,
+    spread: number,
+    redraw: () => void = () => {},
+  ) {
     if (this.styledSlot) {
       this.restoreSlot(this.styledSlot, this.styledSlot === slot ? spread : 0)
       this.styledSlot = undefined
@@ -226,7 +249,7 @@ export class StudioController {
     this.mode = mode
     if (slot && focus > 0) {
       if (mode === 'xray') {
-        this.applyXray(slot)
+        this.applyXray(slot, redraw)
         this.styledSlot = slot
       } else if (mode === 'clay') {
         this.applyClay(slot)
