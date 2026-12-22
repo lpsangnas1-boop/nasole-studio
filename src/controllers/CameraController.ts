@@ -164,9 +164,11 @@ export class CameraController {
 
   angles() {
     _dir.copy(this.camera.position).sub(this.controls.target).normalize()
-    const az = Math.round(T.MathUtils.radToDeg(Math.atan2(_dir.x, _dir.z)))
+    const azimuth = Math.atan2(_dir.x, _dir.z)
+    const az = Math.round(T.MathUtils.radToDeg(azimuth))
     const el = Math.round(T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(_dir.y, -1, 1))))
     return {
+      azimuth,
       elevation: _dir.y,
       text:
         'AZ ' +

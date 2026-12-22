@@ -597,6 +597,17 @@ try {
   await still.waitForTimeout(300)
   await dropsInView(still)
   await still.close()
+  // Opening a shoe while the scene is still being prepared must not wait or fall back to the gallery.
+  const early = await makePage({ reducedMotion: 'no-preference' })
+  await early.goto(url, { waitUntil: 'commit' })
+  await early.waitForSelector('#grid article', { state: 'attached' })
+  await early.evaluate(() => (location.hash = '#shoe/velocity-x'))
+  await early.waitForSelector('body.webgl.ready')
+  assert.equal(
+    await early.evaluate(() => document.documentElement.classList.contains('intro-pending')),
+    false,
+  )
+  await early.close()
   console.log(
     'Cinematic intro, early skip, Group A + Group B + Group C Flagship Tabs & Search suite passed',
   )

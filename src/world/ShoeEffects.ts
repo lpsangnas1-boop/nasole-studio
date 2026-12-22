@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { gsap } from 'gsap'
 import { duration, reduced } from '../core/motion'
+import { keyOffset } from './Lighting'
 
 // Shader effects for the procedural shoes. Every shoe shares one longitudinal axis in
 // model space: the toe is near x = -1.5 and the heel near x = 1.5.
@@ -59,6 +60,16 @@ vec3 fxDeform(vec3 p) {
   }
   return p;
 }`
+
+// Panels are single sheets whose normals may point inward. The offset that prevents shadow
+// acne has to go toward the light on both kinds.
+const shadowOffset = T.ShaderChunk.shadowmap_vertex.replace(
+  /(vec3 shadowWorldNormal = [^;]+;)/,
+  (line) =>
+    `${line}
+    if (dot(shadowWorldNormal, vec3(${keyOffset.toArray().map((n) => n.toFixed(2)).join(', ')})) < 0.0)
+      shadowWorldNormal = -shadowWorldNormal;`,
+)
 
 const declarations = /* glsl */ `
 #include <common>
@@ -203,6 +214,7 @@ export class ShoeEffects {
           vFxUp = abs(normal.y);
           vFxHeat = fxPressure(position.x) * (1.0 - 0.4 * smoothstep(0.0, 0.5, position.y));`,
         )
+        .replace('#include <shadowmap_vertex>', shadowOffset)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', declarations)
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', wipe)
@@ -255,14 +267,15 @@ export class ShoeEffects {
     this.shared.fxSweep.value = 0
   }
 
-  hologram(on: boolean, redraw: () => void) {
-    if (on === this.holo) return
-    this.holo = on
-    this.reveal?.kill()
-    this.shared.fxHolo.value = on ? 1 : 0
-    this.shared.fxReveal.value = FRONT_END
-    this.shared.fxScan.value = -9
-    this.clock = 0
+  /** Run a compile step with the hologram's blending, then put the finish back. */
+  prewarmHologram(compile: () => void) {
+    if (this.holo) return
+    this.setBlending(true)
+    compile()
+    this.setBlending(false)
+  }
+
+  private setBlending(on: boolean) {
     for (const mat of this.materials) {
       if (this.inserts.has(mat)) continue
       if (on) {
@@ -278,7 +291,18 @@ export class ShoeEffects {
       mat.needsUpdate = true
     }
     if (!on) this.blends.clear()
-    else if (!reduced.matches)
+  }
+
+  hologram(on: boolean, redraw: () => void) {
+    if (on === this.holo) return
+    this.holo = on
+    this.reveal?.kill()
+    this.shared.fxHolo.value = on ? 1 : 0
+    this.shared.fxReveal.value = FRONT_END
+    this.shared.fxScan.value = -9
+    this.clock = 0
+    this.setBlending(on)
+    if (on && !reduced.matches)
       this.reveal = gsap.fromTo(
         this.shared.fxReveal,
         { value: -1.7 },

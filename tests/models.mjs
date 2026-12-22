@@ -278,6 +278,34 @@ try {
     fx.setGlow(0, 0)
     report.programs = renderer.info.programs.every((p) => !p.diagnostics)
     report.gl = gl.getError() === 0
+    // One hologram draw later must not add a program that the warm-up missed.
+    const { ShaderWarmup } = await import('/src/core/ShaderWarmup.ts')
+    const warm = new ShaderWarmup(renderer, world.scene, camera)
+    warm.start()
+    report.warmupFinishes = (await warm.finish(8000)) === true
+    const count = renderer.info.programs.length
+    draw()
+    report.warmupCovers = renderer.info.programs.length === count
+    warm.stop()
+    report.warmupStops = (await warm.finish(50)) === false
+
+    // The side facing the camera gets light from behind the shoe as well as in front of it.
+    const { fill } = world.lights
+    world.aimLights(0, 0.2, 1)
+    const front = fill.intensity
+    world.aimLights(Math.PI, 0.2, 1)
+    report.fillFollows = fill.intensity > front + 0.5 && fill.position.z < 0
+    world.aimLights(Math.PI, 0.2, 0)
+    report.fillRests = fill.intensity === world.fillLevel && fill.position.z > 0
+
+    // Only the leading shoe takes part in shadows.
+    const casts = (i) => {
+      let on = false
+      world.mounts[i].model.traverse((o) => (on ||= o.isMesh && o.castShadow))
+      return on
+    }
+    world.pose(0, 0)
+    report.leadCasts = casts(0) && !casts(1)
     world.disposeEnvs()
     renderer.dispose()
     return report

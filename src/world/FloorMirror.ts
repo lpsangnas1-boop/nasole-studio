@@ -8,13 +8,14 @@ const OVERLAY = 0.4312
 
 const _plane = new T.Vector3()
 const _size = new T.Vector2()
+const _size3 = new T.Vector3()
 
-// Reflects only the lead shoe in its own pedestal, at half resolution.
+// Reflects only the lead shoe, in its own pedestal or in the inspection floor, at half resolution.
 export class FloorMirror {
   private target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType })
   private camera = new T.PerspectiveCamera()
   private matrix = new T.Matrix4()
-  private lift = new T.Matrix4().makeTranslation(0, OVERLAY, 0)
+  private lift = new T.Matrix4()
   private surface: T.Mesh<T.CircleGeometry, T.ShaderMaterial>
   private world: World
   private lead = -1
@@ -69,10 +70,12 @@ export class FloorMirror {
             }
             sum *= 0.1;
             float grazing = 1.0 - max(0.0, normalize(cameraPosition - vWorld).y);
-            float k = strength * (0.16 + 0.5 * grazing * grazing) * smoothstep(1.6, 1.3, length(vP));
-            gl_FragColor = vec4(sum.rgb, sum.a) * k;
+            float k = strength * (0.24 + 0.56 * grazing * grazing) * smoothstep(1.6, 1.3, length(vP));
+            // Convert the color before weighting it, or bright shoes would add up to more than white.
+            gl_FragColor = vec4(sum.rgb / max(sum.a, 0.001), 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
+            gl_FragColor *= sum.a * k;
           }`,
       }),
     )
@@ -122,6 +125,7 @@ export class FloorMirror {
     wanted: number,
     dt: number,
     redraw: () => void,
+    floor?: T.Object3D,
   ) {
     this.cost.calls = this.cost.triangles = 0
     this.surface.visible = false
@@ -129,9 +133,10 @@ export class FloorMirror {
     if (wanted < 0.01 || !slot.ready) return
     this.assign(index)
     const { scene } = this.world
-    const face = slot.base
+    const face = floor ?? slot.base
     face.updateWorldMatrix(true, false)
-    _plane.set(0, FACE, 0).applyMatrix4(face.matrixWorld)
+    _plane.set(0, floor ? 0.018 : FACE, 0).applyMatrix4(face.matrixWorld)
+    if (camera.position.y <= _plane.y) return
     this.aim(camera, _plane.y)
 
     if (this.state === 'idle') {
@@ -165,6 +170,8 @@ export class FloorMirror {
     this.cost.calls = renderer.info.render.calls
     this.cost.triangles = renderer.info.render.triangles
 
+    this.lift.makeTranslation(0, floor ? 0.0185 : OVERLAY, 0)
+    if (floor) this.lift.scale(_size3.set(1.3, 1, 1.3))
     this.surface.matrix.copy(face.matrixWorld).multiply(this.lift)
     this.surface.matrixWorld.copy(this.surface.matrix)
     this.surface.material.uniforms.strength.value = wanted * this.fade

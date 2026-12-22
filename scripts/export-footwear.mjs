@@ -65,6 +65,11 @@ try {
           // Supply an explicit tangent frame for normal maps, including the
           // poles of the sole where one side of the UV cell collapses.
           if (!mesh.material.bumpMap) mesh.material.bumpScale = 1
+          // The maps are opaque noise, which JPEG stores in a fraction of the size of PNG.
+          const { map, normalMap, roughnessMap, metalness } = mesh.material
+          for (const tex of [map, normalMap, roughnessMap]) if (tex) tex.userData.mimeType = 'image/jpeg'
+          // Without metal, reuse the gray roughness map. Otherwise the exporter bakes a copy per part.
+          if (!metalness) mesh.material.metalnessMap = roughnessMap
           if (mesh.material.normalMap) {
             g.computeTangents()
             const { tangent, normal } = g.attributes

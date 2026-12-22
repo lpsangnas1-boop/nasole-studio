@@ -90,6 +90,30 @@
       .intro-pending #home {
         --intro-light: 0.2;
       }
+      /* The brand bars pulse while the scene compiles. Opacity runs without the main thread. */
+      .intro-pending::after {
+        content: '';
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 42px;
+        height: 18px;
+        margin: -9px -21px;
+        background: linear-gradient(#d0ff00 0 0) 0 / 10px 100% no-repeat,
+          linear-gradient(#d0ff00 0 0) 50% / 10px 100% no-repeat,
+          linear-gradient(#d0ff00 0 0) 100% / 10px 100% no-repeat;
+        transform: skewX(-20deg);
+        opacity: 0;
+        animation: boot 0.9s 0.15s ease-in-out infinite alternate;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0.12;
+        }
+        to {
+          opacity: 0.9;
+        }
+      }
     </style>
     <script>
       if (

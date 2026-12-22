@@ -66,6 +66,8 @@ let focused = -1,
   waiting = false,
   returnY = 0
 let intro: gsap.core.Timeline | undefined
+// Set while the scene is compiling. Calling it shows the scene at once.
+let begin: (() => void) | undefined
 const menu = (show: boolean) => {
   body.classList.toggle('menu-open', show)
   toggle.ariaExpanded = String(show)
@@ -173,6 +175,7 @@ function blockHome(blocked: boolean) {
 let pendingAfterReady: (() => void) | undefined
 let pendingAfterLeave: (() => void) | undefined
 function open(i: number, tech = false, fromHistory = false) {
+  begin?.()
   finish()
   if (state.value === 'LOADING') {
     waiting = true
@@ -569,7 +572,7 @@ function fallback() {
   const was = focused
   const leaving = state.value === 'TRANSITION_TO_SHOWROOM'
   app?.dispose()
-  app = undefined
+  app = begin = undefined
   stopDrag()
   orbit.dragging = false
   state.go('ERROR_FALLBACK')
@@ -721,21 +724,26 @@ async function init() {
   try {
     const { Experience } = await import('./core/Experience')
     if (waiting) return
-    app = new Experience(canvas, el('pins'), orbit)
-    body.classList.add('webgl')
-    void app.upgrade(el('loading'), colors).catch(() => {
-      el('loading').textContent = 'Built-in models'
-    })
-    if (shouldIntroduce()) {
-      state.go('INTRO')
-      runIntro(false)
-    } else {
-      document.documentElement.classList.remove('intro-pending')
-      state.go('SHOWROOM')
-      syncReplay()
+    const scene = (app = new Experience(canvas, el('pins'), orbit))
+    begin = () => {
+      begin = undefined
+      body.classList.add('webgl')
+      void scene.upgrade(el('loading'), colors).catch(() => {
+        el('loading').textContent = 'Built-in models'
+      })
+      if (shouldIntroduce()) {
+        state.go('INTRO')
+        runIntro(false)
+      } else {
+        document.documentElement.classList.remove('intro-pending')
+        state.go('SHOWROOM')
+        syncReplay()
+      }
+      scene.layout()
+      requestAnimationFrame(frame)
     }
-    app.layout()
-    requestAnimationFrame(frame)
+    await scene.prepare()
+    begin?.()
   } catch (e) {
     console.warn('Using image gallery', e)
     fallback()

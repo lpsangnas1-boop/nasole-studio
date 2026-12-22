@@ -29,6 +29,7 @@ import {
 } from './motion3d'
 import { recordTurntableClip, type ClipHandle } from './recorder'
 import { FrameMeter } from './frameMeter'
+import { ShaderWarmup } from './ShaderWarmup'
 import { LOAD_CENTERS, shoeEffects } from '../world/ShoeEffects'
 import type { ResourceManager } from './ResourceManager'
 import type { Hotspot, View, Layer, Product, Slot } from '../data/products'
@@ -74,6 +75,8 @@ export class Experience {
   private quality: QualitySettings
   private orbit: Orbit
   private hydrateTimer?: number
+  private warmup: ShaderWarmup
+  private shadowStale = true
   private spinActive = false
   private onSpinChange?: (on: boolean) => void
   private flexActive = false
@@ -115,9 +118,12 @@ export class Experience {
     }))
     renderer.outputColorSpace = T.SRGBColorSpace
     renderer.toneMapping = T.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 0.81
-    renderer.shadowMap.type = T.PCFSoftShadowMap
-    renderer.shadowMap.enabled = false
+    renderer.toneMappingExposure = 0.87
+    renderer.shadowMap.type = T.PCFShadowMap
+    // Redrawn only when something other than the camera has moved.
+    renderer.shadowMap.autoUpdate = false
+    // Reading the logs waits for the compiler, which defeats compiling in the background.
+    renderer.debug.checkShaderErrors = import.meta.env.DEV
 
     const debug = ctx.getExtension('WEBGL_debug_renderer_info')
     const soft = debug && /swiftshader|llvmpipe/i.test(ctx.getParameter(debug.UNMASKED_RENDERER_WEBGL))
@@ -140,6 +146,8 @@ export class Experience {
       if (this.spinActive) this.setSpin(false)
     })
     this.pins = new HotspotManager(pins)
+    this.warmup = new ShaderWarmup(renderer, this.world.scene, this.rig.camera)
+    this.syncShadowState()
 
     const resize = () => {
       const w = canvas.clientWidth,
@@ -156,9 +164,41 @@ export class Experience {
     this.observer = new ResizeObserver(resize)
     this.observer.observe(canvas)
     resize()
-    this.scheduleHydrate()
+    if (soft) this.scheduleHydrate()
     this.stats.assetTime = Math.round(performance.now() - start)
     if (import.meta.env.DEV) Object.assign(window, { soleMetrics: this.stats })
+  }
+
+  /** Build the remaining shoes and compile the showroom, so that the intro runs without stalls. */
+  async prepare() {
+    if (this.software) return
+    this.warmup.start()
+    do {
+      await new Promise((resolve) => setTimeout(resolve))
+      if (this.disposed) return
+    } while (this.world.ensureNext())
+    this.applyAnisotropy(this.quality.anisotropy)
+    this.shadowStale = true
+    this.warmup.start()
+    await this.warmup.finish()
+    if (this.disposed) return
+    // Some drivers finish a program only when it first draws. Do that before the intro too.
+    this.renderer.shadowMap.needsUpdate = true
+    this.renderer.render(this.world.scene, this.rig.camera)
+    this.hydrateTimer = window.setTimeout(this.warmHologram, 500)
+  }
+
+  /** Compile the X-ray while the showroom is at rest. All shoes share its programs. */
+  private warmHologram = () => {
+    if (this.disposed) return
+    if (this.introActive || this.cameraAnimation?.isActive() || this.orbit.dragging) {
+      this.hydrateTimer = window.setTimeout(this.warmHologram, 300)
+      return
+    }
+    shoeEffects(this.world.mounts[0].model)?.prewarmHologram(() =>
+      this.warmup.start(this.world.mounts[0].pivot),
+    )
+    this.redraw()
   }
 
   private applyAnisotropy(level: number) {
@@ -196,6 +236,7 @@ export class Experience {
     this.dpr = this.quality.maxDpr
     this.renderer.setPixelRatio(this.dpr)
     this.applyAnisotropy(this.quality.anisotropy)
+    this.shadowStale = true
     this.syncShadowState()
     this.syncAtmosphere()
     this.redraw()
@@ -216,10 +257,7 @@ export class Experience {
 
   private shadowsActive() {
     return (
-      !this.software &&
-      this.quality.shadows &&
-      this.amount.focus >= 0.92 &&
-      this.studio.mode !== 'xray'
+      !this.software && this.quality.shadows && !(this.amount.focus > 0 && this.studio.mode === 'xray')
     )
   }
 
@@ -260,11 +298,9 @@ export class Experience {
   }
 
   private syncShadowState() {
-    const on = this.shadowsActive()
-    if (this.renderer.shadowMap.enabled !== on) {
-      this.renderer.shadowMap.enabled = on
-      this.renderer.shadowMap.needsUpdate = on
-    }
+    // Shadows stay on in every view. Switching them would need another set of shaders.
+    const on = !this.software && this.quality.shadows
+    this.renderer.shadowMap.enabled = on
     if (this.world.lights) {
       this.world.lights.key.castShadow = on
     }
@@ -324,6 +360,7 @@ export class Experience {
 
   private applyFlexPose(slot: World['mounts'][number], sample = NEUTRAL_STRIDE) {
     if (!slot.ready) return
+    this.shadowStale = true
     this.stride = sample
     const effects = shoeEffects(slot.model)
     if (effects) {
@@ -405,6 +442,7 @@ export class Experience {
   }
 
   layout = () => {
+    this.shadowStale = true
     const { focus, intro } = this.amount
     const state = (this.introState = this.introActive ? sampleIntro(intro) : SETTLED_INTRO)
     if (focus === 0 && this.introActive) {
@@ -550,18 +588,10 @@ export class Experience {
     product: Product,
     label: string,
   ) {
-    const { renderer: r, world, rig } = this
+    const { renderer: r, rig } = this
     const pose = rig.angles()
     this.syncShadowState()
-    world.inspection.update(
-      this.amount.focus,
-      pose.elevation,
-      this.amount.spread,
-      rig.center.z,
-      this.current.p.explosion?.Outsole ?? 0,
-      this.shadowsActive(),
-    )
-    r.render(world.scene, rig.camera)
+    this.renderScene(0, pose)
     const src = r.domElement
     const dpr = rig.width > 0 ? src.width / rig.width : 1
     const cropW = Math.round((rig.mobile ? rig.width : rig.area.w) * dpr)
@@ -712,6 +742,7 @@ export class Experience {
             }),
       )
       this.studio.keepInsertsVisible(slot)
+      this.shadowStale = true
       changed(this.amount.spread)
       redraw()
     }
@@ -750,6 +781,7 @@ export class Experience {
     this.fractions = separate(this.current, value)
     shoeEffects(this.current.model)?.setGlow(value > 0.05 ? 0.22 : 0, value > 0.05 ? 1 : 0)
     this.studio.keepInsertsVisible(this.current)
+    this.shadowStale = true
     this.redraw()
   }
 
@@ -790,27 +822,7 @@ export class Experience {
     const { renderer: r, world, rig } = this
     const pose = rig.angles()
     if (this.amount.focus > 0 && this.anglesEl) this.anglesEl.textContent = pose.text
-    world.inspection.update(
-      this.amount.focus,
-      pose.elevation,
-      this.amount.spread,
-      rig.center.z,
-      this.current.p.explosion?.Outsole ?? 0,
-      this.shadowsActive(),
-    )
-    this.syncSweepGlow()
-    const settled = this.introActive ? 0 : 1 - T.MathUtils.smoothstep(this.amount.focus, 0, 0.3)
-    const offset = Math.abs(this.orbit.position - Math.round(this.orbit.position))
-    world.mirror?.update(
-      r,
-      rig.camera,
-      this.orbit.current,
-      this.quality.effects ? settled * (1 - T.MathUtils.smoothstep(offset, 0.02, 0.3)) : 0,
-      clampedDt,
-      this.redraw,
-    )
-    if (this.buffer && this.moving) this.buffer.render(r, world.scene, rig.camera)
-    else r.render(world.scene, rig.camera)
+    this.renderScene(clampedDt, pose)
     this.pins.update(this.current, rig)
     this.meter.drawn()
     const { render, memory } = r.info
@@ -820,6 +832,50 @@ export class Experience {
       textures: memory.textures,
       geometries: memory.geometries,
     })
+  }
+
+  private renderScene(dt: number, pose: { azimuth: number; elevation: number }) {
+    const { renderer: r, world, rig } = this
+    const { focus, spread } = this.amount
+    world.inspection.update(
+      focus,
+      pose.elevation,
+      spread,
+      rig.center.z,
+      this.current.p.explosion?.Outsole ?? 0,
+      this.shadowsActive(),
+    )
+    world.aimLights(pose.azimuth, pose.elevation, focus)
+    this.syncSweepGlow()
+    const inspecting = focus > 0.5
+    let gloss = 0
+    if (this.quality.effects && !this.introActive) {
+      const offset = Math.abs(this.orbit.position - Math.round(this.orbit.position))
+      gloss = inspecting
+        ? world.inspection.gloss
+        : (1 - T.MathUtils.smoothstep(focus, 0, 0.3)) * (1 - T.MathUtils.smoothstep(offset, 0.02, 0.3))
+    }
+    world.mirror?.update(
+      r,
+      rig.camera,
+      this.orbit.current,
+      gloss,
+      dt,
+      this.redraw,
+      inspecting ? world.inspection : undefined,
+    )
+    if (world.lights) {
+      // Fade while two shoes trade places, since only the one in front has shadows.
+      const turning = Math.abs(this.orbit.position - Math.round(this.orbit.position))
+      world.lights.key.shadow.intensity = this.shadowsActive()
+        ? 0.86 * (1 - T.MathUtils.smoothstep(turning, 0.05, 0.4))
+        : 0
+    }
+    // The reflection sees only one shoe, so leave the shadow pass to the main view.
+    r.shadowMap.needsUpdate = this.shadowStale
+    this.shadowStale = false
+    if (this.buffer && this.moving) this.buffer.render(r, world.scene, rig.camera)
+    else r.render(world.scene, rig.camera)
   }
 
   private adapt(rate: number) {
@@ -869,6 +925,7 @@ export class Experience {
 
   dispose() {
     this.disposed = true
+    this.warmup.stop()
     if (this.hydrateTimer) window.clearTimeout(this.hydrateTimer)
     this.activeClip?.cancel()
     this.cameraAnimation?.kill()

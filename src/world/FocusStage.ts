@@ -88,6 +88,12 @@ export class FocusStage extends T.Group {
     this.visible = false
   }
 
+  /** Strength of the shoe's reflection in the floor. Clay and X-ray have none. */
+  get gloss() {
+    if (!this.visible) return 0
+    return (this.plane.material.opacity / 0.72) * (this.mode === 'dark' ? 0.64 : this.mode === 'daylight' ? 0.5 : 0)
+  }
+
   setMode(mode: StudioMode) {
     this.mode = mode
     this.plane.material.map = mode === 'daylight' || mode === 'clay' ? this.lightMap : this.darkMap
@@ -104,7 +110,7 @@ export class FocusStage extends T.Group {
   ) {
     const k = T.MathUtils.smoothstep(focus, 0.76, 1) * T.MathUtils.smoothstep(elevation, -0.09, 0.23)
     this.visible = k > 0.003
-    this.position.set(0, 0.971 + spread * offset, z)
+    this.position.set(0, 0.994 + spread * offset, z)
     const useCatcher = realShadow && this.mode !== 'xray' && k > 0.02
     this.shadowCatcher.visible = useCatcher
     if (useCatcher) {

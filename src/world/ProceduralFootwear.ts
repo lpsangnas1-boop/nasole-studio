@@ -1,4 +1,4 @@
-import { physical } from './Surfaces'
+import { knit, physical } from './Surfaces'
 import { lacing } from './Lacing'
 import { tread } from './Tread'
 import { footbed } from './Footbed'
@@ -8,29 +8,19 @@ import { Batch, cord, curve, grid, smooth, texture, fine, shade } from './geomet
 import type { Product, Slot, Vec } from '../data/products'
 const { sin, cos, PI, sqrt, abs, pow, max, exp } = Math
 const sequence = (n: number, f: (u: number) => Vec) => Array.from({ length: n + 1 }, (_, i) => f(i / n))
+// Tint of the open knit. It samples the same field as its relief, so the holes line up.
 function textile() {
-  return texture(128, 128, (c) => {
-    c.fillStyle = '#efefef'
-    c.fillRect(0, 0, 128, 128)
-    for (let i = -1; i < 9; i++)
-      for (let j = -1; j < 9; j++) {
-        const x = i * 16 + (j % 2) * 8,
-          y = j * 16
-        c.fillStyle = '#969696'
-        c.beginPath()
-        c.ellipse(x, y, 4.3, 6, 0.28, 0, 2 * PI)
-        c.fill()
-        c.fillStyle = '#434343'
-        c.beginPath()
-        c.ellipse(x, y, 2.85, 4.6, 0.28, 0, 2 * PI)
-        c.fill()
-        c.strokeStyle = '#ffffff'
-        c.lineWidth = 2.2
-        c.beginPath()
-        c.moveTo(x - 6, y)
-        c.quadraticCurveTo(x - 4, y + 12, x + 4, y + 5)
-        c.stroke()
+  return texture(256, 256, (c) => {
+    const image = c.createImageData(256, 256)
+    for (let y = 0; y < 256; y++)
+      for (let x = 0; x < 256; x++) {
+        const { open, yarn } = knit(x, y)
+        const v = 38 + open * (178 + 38 * yarn)
+        const i = (x + 256 * y) * 4
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = v
+        image.data[i + 3] = 255
       }
+    c.putImageData(image, 0, 0)
   })
 }
 function grain() {
@@ -92,10 +82,10 @@ function materials(p: Product, rich: boolean) {
     laces: mat('laces', 0.75, 0, noise, 0.002),
     foam: mat('foam', 0.76),
     rubber: mat('rubber', 0.71),
-    accent: mat('accent', 0.42, 0, null),
+    accent: mat('accent', 0.42),
     mark: mat('mark', 0.39, 0.12),
     lining: mat('lining', 0.94, 0, noise),
-    stitch: mat('panel', 0.8, 0, null),
+    stitch: mat('panel', 0.8),
   }
 }
 
@@ -167,7 +157,7 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       }
       b.add(
         mat,
-        shade(grid(n, segments, at, 5, 1), (_, v) => 0.78 + 0.22 * sin(PI * v)),
+        shade(grid(n, segments, at, 10, 1), (_, v) => 0.78 + 0.22 * sin(PI * v)),
       )
     }
     if (cap)
@@ -376,6 +366,18 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
         s * (w + lift * (0.49 + 0.51 * cos(a)) * Math.min(1, width(p) * 5) * Math.min(1, w * 19)),
     ]
   }
+  // Both halves meet along the crown. Drop the sideways part of the normals there,
+  // or the light breaks along a hard line down the middle of the toe.
+  function crown(g: T.BufferGeometry) {
+    const { position, normal } = g.attributes
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i)
+      if (x > start - 1.5 || Math.abs(position.getZ(i) - offset(x + 1.5)) > 0.004) continue
+      const length = Math.hypot(normal.getX(i), normal.getY(i)) || 1
+      normal.setXYZ(i, normal.getX(i) / length, normal.getY(i) / length, 0)
+    }
+    return g
+  }
   // Align stations with the two ends of the collar and sample both tight radii.
   const station = (u: number) => {
     const i = u * 72
@@ -396,9 +398,15 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
     for (let i = 0; i < uv.count; i++) {
       const p = station(uv.getX(i)),
         v = uv.getY(i)
-      uv.setXY(i, p * (street ? 5.7 : 4.54), v * (2.8 + (height(p) - rim(p)) * 2.46))
+      // One tile of the open knit holds half as many cells as the other finishes.
+      const tile = run || street ? 2 : 1
+      uv.setXY(
+        i,
+        p * (street ? 5.7 : 4.54) * tile,
+        v * (2.8 + (height(p) - rim(p)) * 2.46) * tile,
+      )
     }
-    b.add(m.fabric, fabric)
+    b.add(m.fabric, crown(fabric))
     if (high) {
       // Recessed ventilators sit flush with the curved leather toe box.
       for (let i = 0; i < 5; i++)
@@ -419,9 +427,10 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       up: number[],
       lift = 0.012,
       seam = false,
+      round = false,
     ) {
       const cap = a === 0 && seam
-      const n = cap ? 30 : max(6, Math.ceil((z - a) * (z === 3 ? 22 : 17)))
+      const n = cap ? 30 : max(6, Math.ceil((z - a) * (z === 3 ? 22 : round ? 34 : 17)))
       const nose = cap ? (run ? 6 : 10) / n : 0
       const station = (u: number) =>
         a +
@@ -431,7 +440,18 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
         // The two half panels share the crown. Only the perimeter gets a
         // welt, otherwise the stitching runs down the centre of the toe.
         const upper = cap ? curve(up, sqrt(max(0, (u - nose) / (1 - nose)))) : curve(up, t)
-        return side(station(u), T.MathUtils.lerp(curve(low, t), Math.min(1, upper), v), s, lift + extra)
+        // Free ends sink into the upper instead of stopping as a raised, blunt edge.
+        const near = Math.min(a === 0 ? 1 : u, z === 3 || round ? 1 : 1 - u)
+        const rise = T.MathUtils.lerp(Math.min(lift, 0.008), lift, smooth(near / 0.09))
+        let bottom = curve(low, t),
+          top = Math.min(1, upper)
+        if (round && u < 0.09) {
+          const half = ((top - bottom) / 2) * sqrt(1 - (1 - u / 0.09) ** 2)
+          const middle = (top + bottom) / 2
+          bottom = middle - half
+          top = middle + half
+        }
+        return side(station(u), T.MathUtils.lerp(bottom, top, v), s, rise + extra)
       }
       const pad = boot && mat === m.lining
       const surface = grid(
@@ -443,12 +463,20 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       )
       b.add(
         mat,
-        shade(surface, (_, v) =>
+        shade(crown(surface), (_, v) =>
           pad
             ? 0.63 + 0.37 * sin(2 * PI * v) ** 2
             : 0.72 + 0.28 * smooth(Math.min(v, cap ? 1 : 1 - v) * 5),
         ),
       )
+      if (round)
+        b.add(
+          mat,
+          shade(
+            grid(6, 1, (u, v) => at(1, u, -0.024 * (1 - v))),
+            (_, v) => 0.5 + 0.4 * v,
+          ),
+        )
       if (seam) {
         const border = (u: number) => nose + (1 - nose) * u
         const count = Math.round(n * (1 - nose))
@@ -456,8 +484,9 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
           b.add(
             mat,
             shade(
-              grid(count, 1, (u, v) => at(border(u), 1, -lift * (1 - v))),
-              (_, v) => 0.42 + 0.5 * v,
+              // Slope the edge back so that it catches light instead of ending in a cliff.
+              grid(count, 1, (u, v) => at(Math.min(1, border(u) + 0.045 * (1 - v)), 1, -lift * (1 - v))),
+              (_, v) => 0.72 + 0.28 * v,
             ),
           )
         b.add(
@@ -468,10 +497,13 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
           ),
         )
         for (let i = 0; i < count; i++) {
+          // No room for a seam where the panel tapers to a point.
+          const t = (station(border((i + 0.5) / count)) - a) / (z - a)
+          if (cap ? !i : curve(up, t) - curve(low, t) < 0.05 || (round && i < 3)) continue
           const thread = grid(1, 1, (u, v) => {
             const t = (i + 0.13 + 0.65 * u) / count
             const drop = cap ? smooth(t * 7) : 1
-            const point = at(border(t), 1 - (0.131 - v * 0.041) * drop, 0.007)
+            const point = at(border(t), 1 - (0.131 - v * 0.041) * drop, cap ? 0.0045 : 0.007)
             if (cap) point[0] -= (1 - drop) * (0.023 - 0.008 * v)
             return point
           })
@@ -485,22 +517,22 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       run ? 1.14 : boot ? 1.19 : 0.968,
       [0],
       boot
-        ? [1, 0.822, 0.557, 0.34, 0.21, 0.13, 0.087]
+        ? [1, 0.822, 0.557, 0.34, 0.21, 0.13, 0.004]
         : street
-          ? [1, 0.874, 0.681, 0.498, 0.32, 0.206, 0.131]
+          ? [1, 0.874, 0.681, 0.498, 0.32, 0.18, 0.004]
           : high
-            ? [1, 0.85, 0.635, 0.412, 0.296, 0.202, 0.153]
+            ? [1, 0.85, 0.635, 0.412, 0.296, 0.17, 0.004]
             : [1, 0.906, 0.705, 0.425, 0.225, 0.108, 0.018],
       0.014,
       true,
     )
-    overlay(m.panel, 1.84, 3, [0], [0.025, 0.195, 0.32, 0.4, 0.5, 0.615], 0.016, true)
+    overlay(m.panel, 1.84, 3, [0], [0.025, 0.195, 0.32, 0.4, 0.5, 0.615], run ? 0.016 : 0.022, true)
     if (boot) {
-      overlay(m.rubber, 0.723, 3, [0.002], [0.155, 0.107, 0.092, 0.131, 0.138, 0.196, 0.31], 0.025, true)
+      overlay(m.rubber, 0.723, 3, [0.002], [0.155, 0.107, 0.092, 0.131, 0.138, 0.196, 0.31], 0.029, true)
       overlay(m.trim, 1.99, 3, [0.171, 0.186, 0.214, 0.3], [0.215, 0.29, 0.36, 0.38], 0.034, true)
     }
     if (high) {
-      overlay(m.trim, 1.622, 3, [0.23, 0.32, 0.33, 0.294], [0.242, 0.457, 0.57, 0.54], 0.023, true)
+      overlay(m.trim, 1.622, 3, [0.23, 0.32, 0.33, 0.294], [0.242, 0.457, 0.57, 0.54], 0.03, true)
       overlay(m.panel, 1.756, 3, [0.545, 0.492, 0.466, 0.41], [0.606, 0.62, 0.698, 0.674], 0.039, true)
     }
     if (street)
@@ -551,7 +583,7 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
           0.021,
         )
     } else {
-      overlay(m.panel, 1.04, 2.35, [0.005], [0.025, 0.35, 0.45, 0.31, 0.12], 0.018, true)
+      overlay(m.panel, 1.04, 2.35, [0.005], [0.025, 0.35, 0.45, 0.31, 0.12], 0.01, true)
       overlay(
         boot ? m.lining : m.trim,
         1.89,
@@ -571,11 +603,15 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       lower: number[],
       upper: number[],
       lift: number,
+      notch = 0,
     ) {
-      const n = Math.max(10, Math.ceil((end - start) * 21))
-      const at = (u: number, v: number, rise: number) => {
+      const n = Math.max(12, Math.ceil((end - start) * 26))
+      const at = (u: number, w: number, rise: number) => {
+        // Bunch samples at the sides, where a notch turns sharply.
+        const v = notch ? rounded(w) : w
         const y = T.MathUtils.lerp(curve(lower, u), curve(upper, u), v)
-        const p = start + (end - start) * u
+        // A notched end curves back between the two arms of the fork.
+        const p = start + (end - start) * u - notch * u ** 6 * sin(PI * v) ** 0.7
         return side(
           boot ? 1.203 + (p - 0.86) * 0.812 : p,
           y * profile + (boot ? 0.104 : high ? 0.054 : 0),
@@ -586,10 +622,18 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       b.add(
         material,
         shade(
-          grid(n, 4, (u, v) => at(u, v, lift + 0.006 * sin(PI * v)), 3, 1),
+          grid(n, notch ? 16 : 6, (u, v) => at(u, v, lift + 0.006 * sin(PI * v)), 3, 1),
           (_, v) => 0.89 + 0.11 * sin(PI * v),
         ),
       )
+      if (notch)
+        b.add(
+          material,
+          shade(
+            grid(16, 1, (u, v) => at(1, 0.07 + 0.86 * u, T.MathUtils.lerp(0.002, lift + 0.006 * sin(PI * u), v))),
+            (_, v) => 0.3 + 0.5 * v,
+          ),
+        )
       // Wrap the molded mark back to the upper so its edge reads from above.
       for (const edge of [0, 1]) {
         b.add(
@@ -619,25 +663,26 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       [0.16, 0.19, 0.214, 0.266, 0.307, 0.3],
       0.055,
     )
-    bridge(m.mark, 1.53, 2.01, [0.146, 0.145, 0.196, 0.22], [0.147, 0.34, 0.45, 0.452], 0.059)
+    bridge(m.mark, 1.46, 2.06, [0.12, 0.115, 0.17, 0.215], [0.125, 0.31, 0.45, 0.452], 0.05, 0.2)
     bridge(m.accent, 1.12, 1.82, [0.094, 0.135, 0.276, 0.422], [0.102, 0.17, 0.308, 0.429], 0.074)
     bridge(m.trim, 1.8, 2.51, [0.224, 0.276, 0.315, 0.301], [0.232, 0.304, 0.334, 0.307], 0.068)
     overlay(
       m.panel,
       0.778,
       2.006,
-      [0.81, 0.61, 0.573, 0.53, 0.517, 0.52, 0.528],
-      [0.81, 0.798, 0.786, 0.8, 0.83, 0.89, 0.97],
+      [0.63, 0.6, 0.573, 0.53, 0.517, 0.52, 0.528],
+      [0.8, 0.798, 0.786, 0.8, 0.83, 0.89, 0.97],
       0.026,
+      true,
       true,
     )
     if (run)
       overlay(
         m.trim,
-        0.76,
+        0.84,
         1.976,
-        [0.741, 0.594, 0.548, 0.518, 0.548, 0.556],
-        [0.742, 0.62, 0.592, 0.57, 0.608, 0.561],
+        [0.606, 0.58, 0.546, 0.518, 0.548, 0.556],
+        [0.612, 0.614, 0.59, 0.57, 0.608, 0.561],
         0.036,
       )
     // Return the collar into the lining and darken the inner heel gradually.
@@ -657,7 +702,7 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
       m.lining,
       shade(inner, (_, v) => 0.055 + 0.68 * (1 - v / 4) ** 3),
     )
-    b.add(m.lining, cord(lip, boot ? 0.07 : high ? 0.063 : 0.046, 32, 8))
+    b.add(m.lining, cord(lip, boot ? 0.07 : high ? 0.063 : 0.046, 44, 12))
     b.add(
       m.panel,
       cord(
@@ -672,7 +717,8 @@ export function footwear(product: Product, rich = true, withDistanceMesh = true)
   // Backstay bridges the heel seam. Attach both ends of the pull tab.
   const stay = (u: number, v: number, lift: number): Vec => {
     const d = v * 2 - 1
-    const q = side(3 - 0.022 * d * d, 0.056 + 0.813 * u, d > 0 ? 1 : -1, 0.048 + lift)
+    const seat = 0.25 + 0.75 * smooth(u / 0.14)
+    const q = side(3 - 0.022 * d * d, 0.056 + 0.813 * u, d > 0 ? 1 : -1, (0.048 + lift) * seat)
     return q
   }
   const backing = boot ? m.trim : m.panel

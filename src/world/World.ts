@@ -5,7 +5,16 @@ import { setFootwearDetail } from './geometry'
 import { footwear } from './ProceduralFootwear'
 import { simplifyLighting } from './SoftwareLighting'
 import { FocusStage } from './FocusStage'
-import { baseRimColor, createDaylightEnv, lightLevels, studio, type StudioLights } from './Lighting'
+import {
+  baseRimColor,
+  createDaylightEnv,
+  fillDirection,
+  keyOffset,
+  lightLevels,
+  rimDirection,
+  studio,
+  type StudioLights,
+} from './Lighting'
 import { ShoeEffects, shoeEffects } from './ShoeEffects'
 import { Atmosphere } from './Atmosphere'
 import { FloorMirror } from './FloorMirror'
@@ -16,6 +25,8 @@ const scratchSize = new T.Vector3()
 const scratchMid = new T.Vector3()
 const scratchBox = new T.Box3()
 const scratchAccent = new T.Color(0xc6fd00)
+const vertical = new T.Vector3(0, 1, 0)
+const keyDirection = keyOffset.clone().normalize()
 
 export function normalize(model: T.Object3D, p: Product) {
   const root = new T.Group()
@@ -37,9 +48,13 @@ export function normalize(model: T.Object3D, p: Product) {
   return root
 }
 
-function enableShadows(root: T.Object3D) {
+const shaded = new WeakMap<T.Object3D, boolean>()
+/** Only the shoe in front lies inside the shadow map. Others would be cut by its border. */
+function setShadows(root: T.Object3D, on: boolean) {
+  if (shaded.get(root) === on) return
+  shaded.set(root, on)
   root.traverse((o) => {
-    if (o instanceof T.Mesh) o.castShadow = true
+    if (o instanceof T.Mesh) o.castShadow = o.receiveShadow = on
   })
 }
 
@@ -54,7 +69,6 @@ export function mount(p: Product, i: number, rich = true, buildNow = true) {
     ground = shadow(4.78, 4.78, 0.92)
   ground.position.y = 0.009
   const model = buildNow ? normalize(footwear(p, rich), p) : new T.Group()
-  if (buildNow) enableShadows(model)
   if (buildNow && rich) new ShoeEffects(model)
   else model.userData.height = 1.15
   pivot.add(model)
@@ -98,6 +112,8 @@ export class World {
   inspection = new FocusStage()
   atmosphere?: Atmosphere
   mirror?: FloorMirror
+  /** Fill light in front of the shoe. It rises when the camera leaves the key light's side. */
+  fillLevel: number = lightLevels.fill
   private renderer: T.WebGLRenderer
   private soft: boolean
   private pmremSize: number
@@ -132,7 +148,6 @@ export class World {
     const slot = this.mounts[index]
     if (!slot || slot.ready) return slot
     const built = normalize(footwear(slot.p, !this.soft), slot.p)
-    enableShadows(built)
     if (this.soft) simplifyLighting(built)
     else new ShoeEffects(built)
     slot.pivot.remove(slot.model)
@@ -170,6 +185,21 @@ export class World {
     this.lights.rim.color.copy(baseRimColor).lerp(this.accentColor, T.MathUtils.clamp(blend, 0, 0.35))
   }
 
+  /** Keep the rim behind the shoe and light the visible side as the camera circles it. */
+  aimLights(azimuth: number, elevation: number, focus: number) {
+    if (!this.lights) return
+    const { rim, fill } = this.lights
+    rim.position.copy(rimDirection).applyAxisAngle(vertical, azimuth * focus)
+    const flat = Math.sqrt(Math.max(0, 1 - elevation * elevation))
+    scratchMid.set(Math.sin(azimuth) * flat, elevation, Math.cos(azimuth) * flat)
+    const away = focus * (1 - T.MathUtils.smoothstep(scratchMid.dot(keyDirection), -0.35, 0.45))
+    // From below, light the tread at an angle so that its blocks stand out.
+    scratchMid.x += 0.45 * away
+    scratchMid.y += elevation > -0.5 ? 0.5 : 0
+    fill.position.copy(fillDirection).lerp(scratchMid.multiplyScalar(5), away)
+    fill.intensity = this.fillLevel + 1.25 * away
+  }
+
   disposeEnvs() {
     for (const slot of this.mounts) shoeEffects(slot.model)?.dispose()
     this.mirror?.dispose()
@@ -187,8 +217,13 @@ export class World {
     if (this.lights) {
       this.lights.key.intensity = lightLevels.key * (0.2 + 0.8 * intro.lights + 0.55 * intro.pulse)
       this.lights.rim.intensity = lightLevels.rim * (1.32 - 0.32 * intro.lights + 0.8 * intro.pulse)
-      this.lights.fill.intensity = lightLevels.fill * (0.16 + 0.84 * intro.lights)
+      this.fillLevel = lightLevels.fill * (0.16 + 0.84 * intro.lights)
       this.lights.hemi.intensity = lightLevels.hemi * (0.18 + 0.82 * intro.lights)
+      // Move the key light with the lead shoe. Its direction, and so the shading, is constant.
+      const y = 0.56 + 0.54 * focus,
+        z = radius + 0.88 * focus
+      this.lights.key.target.position.set(0, y, z)
+      this.lights.key.position.copy(this.lights.key.target.position).add(keyOffset)
     }
     if (this.scene.fog instanceof T.Fog) {
       const veil = (1 - intro.lights) * (1 - focus)
@@ -206,6 +241,7 @@ export class World {
           : // Each pedestal rises as the light wave reaches it.
             T.MathUtils.smoothstep(intro.wave, 0.02 + 0.26 * (ringDist - 1), 0.74 + 0.24 * (ringDist - 1))
       const active = weight > 0.999
+      if (!this.soft && slot.ready) setShadows(slot.model, weight > 0.5)
       const visible = (focus < 0.95 || active) && (i === 0 || outerReveal > 0.005)
       if (visible && !slot.ready) this.ensure(i)
       if (slot.ready && slot.model.children[0]) {
