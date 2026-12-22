@@ -1,32 +1,33 @@
 import assert from 'node:assert/strict'
+export const sizes = [
+  [320, 568],
+  [360, 640],
+  [375, 667],
+  [390, 844],
+  [430, 932],
+  [600, 800],
+  [768, 1024],
+  [568, 320],
+  [667, 375],
+  [760, 412],
+  [790, 390],
+  [844, 390],
+  [801, 690],
+  [885, 690],
+  [980, 720],
+  [981, 720],
+  [1024, 768],
+  [1141, 800],
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+]
 export async function checkLayout(p, url) {
   await p.goto(url + '#shoe/velocity-x')
   await p.waitForSelector('.ready')
   await p.click('#explode')
   await p.waitForFunction(() => document.querySelector('#slider').value === '100')
-  for (const [width, height] of [
-    [320, 568],
-    [360, 640],
-    [375, 667],
-    [390, 844],
-    [430, 932],
-    [600, 800],
-    [768, 1024],
-    [568, 320],
-    [667, 375],
-    [760, 412],
-    [790, 390],
-    [844, 390],
-    [801, 690],
-    [885, 690],
-    [980, 720],
-    [981, 720],
-    [1024, 768],
-    [1141, 800],
-    [1280, 800],
-    [1440, 900],
-    [1920, 1080],
-  ]) {
+  for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height })
     await p.evaluate(async () => {
       await document.fonts.ready

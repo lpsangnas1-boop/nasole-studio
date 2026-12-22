@@ -1,6 +1,7 @@
 import '@fontsource/anton/latin-400.css'
 import './styles/global.css'
 import './styles/showroom.css'
+import './styles/story.css'
 import './styles/shop.css'
 import './styles/responsive.css'
 import { gsap } from 'gsap'
@@ -40,6 +41,7 @@ import type { SearchAction } from './core/search'
 import type { StudioMode } from './world/StudioMode'
 import { el, icon } from './ui/dom'
 import { chord, click, detent, refreshSoundLocale } from './ui/Sound'
+import { initStory } from './ui/Story'
 import { Viewer } from './ui/Viewer'
 import { materialStudio } from './ui/Materials'
 
@@ -103,6 +105,7 @@ function syncReplay() {
 }
 function sync() {
   if (displayed !== orbit.current) {
+    story.show(products[orbit.current])
     const direction = wrap(orbit.current - displayed, products.length) > products.length / 2 ? -1 : 1
     displayed = orbit.current
     active(displayed, direction)
@@ -130,7 +133,8 @@ function finish() {
 function select(index: number) {
   finish()
   if (!state.browsing || orbit.dragging) return
-  orbit.select(wrap(index, products.length), reduced.matches || !app)
+  // The story shows one shoe alone, so there is no carousel to turn.
+  orbit.select(wrap(index, products.length), reduced.matches || !app || story.telling)
   sync()
 }
 // Each visit to the inspector gets one history entry. Comparing shoes replaces it.
@@ -161,6 +165,8 @@ function blockHome(blocked: boolean) {
   for (const id of [
     'hero',
     'rail',
+    'story',
+    'story-nav',
     'collection',
     'fit-finder',
     'builds',
@@ -188,6 +194,7 @@ function open(i: number, tech = false, fromHistory = false) {
   focused = i
   if (!fromHistory) remember(true)
   menu(false)
+  const moment = visible && i === orbit.current ? story.place(scrollY) : undefined
   window.scrollTo({ top: 0, behavior: 'instant' })
   body.classList.add('focus')
   blockHome(true)
@@ -213,7 +220,7 @@ function open(i: number, tech = false, fromHistory = false) {
   }
   click(510)
   syncReplay()
-  if (app) app.transition(i, true, ready)
+  if (app) app.transition(i, true, ready, moment)
   else {
     orbit.select(i, true)
     ready()
@@ -288,19 +295,21 @@ function leave() {
     focused = -1
     syncReplay()
     prior?.focus({ preventScroll: true })
-    window.scrollTo({ top: returnY, behavior: 'instant' })
+    const restore = () => window.scrollTo({ top: returnY, behavior: 'instant' })
+    restore()
     requestAnimationFrame(() => app?.redraw())
-    // Without a transition this runs inside popstate, before the browser restores
-    // the entry's scroll position. Wait for that so it cannot undo a section jump.
+    // Without a transition this runs inside popstate, before the browser restores its own
+    // position for the entry, which can be the linked section. Correct that, then jump.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
+        restore()
         const after = pendingAfterLeave
         pendingAfterLeave = undefined
         after?.()
       }),
     )
   }
-  if (app) app.transition(focused, false, done)
+  if (app) app.transition(focused, false, done, story.place(returnY))
   else done()
 }
 let goHome = false
@@ -393,12 +402,31 @@ const comparator = initCompare((i) => {
   else open(i)
 })
 const arDialog = initAR()
-function jumpSection(sectionId: string) {
-  fromHome(() => {
-    const node = document.getElementById(sectionId)
-    node?.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'start' })
-  })
+/** The showroom stays on screen during the story, so its own position is not the top of the page. */
+function scrollToSection(sectionId: string) {
+  const node = document.getElementById(sectionId)
+  if (!node) return
+  const top = sectionId === 'home' ? 0 : node.getBoundingClientRect().top + scrollY
+  const instant = reduced.matches || (!!app && story.crosses(scrollY, top))
+  if (sectionId === 'home') window.scrollTo({ top, behavior: instant ? 'instant' : 'smooth' })
+  else node.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' })
 }
+function jumpSection(sectionId: string) {
+  fromHome(() => scrollToSection(sectionId))
+}
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]')
+  if (!link || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  const id = link.hash.slice(1)
+  const node = document.getElementById(id)
+  if (!node) return
+  e.preventDefault()
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash)
+  scrollToSection(id)
+  // Continue keyboard navigation from the section, as a normal link would.
+  node.tabIndex = -1
+  node.focus({ preventScroll: true })
+})
 function runSearchAction(action: SearchAction) {
   if (action.kind === 'shoe') {
     openConfigured(action.index, {
@@ -517,6 +545,10 @@ const buildsGallery = initBuildsGallery(
   (index, custom) => openConfigured(index, { custom }),
   syncDrawerCounts,
 )
+const story = initStory(
+  () => open(orbit.current),
+  () => openConfigured(orbit.current, { explode: true }),
+)
 const dropsSection = initDropsSection((index, opts) => openConfigured(index, opts))
 const journalCare = initJournalCare((sampleIdx) => {
   const btn = document.querySelector<HTMLButtonElement>(`#textures button:nth-child(${sampleIdx + 1})`)
@@ -532,6 +564,7 @@ function syncLangUI() {
   refreshSoundLocale()
   refreshCatalogLocale()
   active(displayed)
+  story.show(products[displayed])
   viewer.refreshLocale()
   materials.refresh()
   fitFinder.refresh()
@@ -560,7 +593,7 @@ canvas.addEventListener('pointerdown', () => el('swipe').classList.add('used'), 
 const stopDrag = dragController(
   canvas,
   orbit,
-  () => state.value === 'SHOWROOM' && !drawer.open,
+  () => state.value === 'SHOWROOM' && !drawer.open && !story.telling,
   () => reduced.matches,
   (e) => {
     const i = app?.hit(e) ?? -1
@@ -582,6 +615,8 @@ function fallback() {
   intro = undefined
   clearIntroDom()
   el('loading').textContent = 'Image gallery'
+  // The story becomes a short static section, which moves everything below it.
+  requestAnimationFrame(() => ScrollTrigger.refresh())
   if (was >= 0) {
     orbit.select(was, true)
     active(was)
@@ -607,6 +642,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 function frame(now: number) {
   const dt = last ? (now - last) / 1000 : 0
   last = now
+  if (app && state.value === 'SHOWROOM') story.update(app, dt, visible)
   if (app && visible && !document.hidden) {
     if (
       state.value === 'SHOWROOM' &&
@@ -733,6 +769,7 @@ replay.onclick = () => {
   orbit.select(0, true)
   sync()
   window.scrollTo({ top: 0, behavior: 'instant' })
+  app.setStory(story.place(0), () => {})
   click(520)
   runIntro(true)
 }

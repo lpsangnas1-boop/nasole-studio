@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
 import { duration, motion, reduced } from '../core/motion'
 import { SETTLED_INTRO, type IntroState } from '../core/intro'
+import { RESTING_STORY, type StoryState } from '../core/story'
 import type { View, Vec, Product } from '../data/products'
 import { radius } from '../world/World'
 
@@ -76,6 +77,8 @@ export class CameraController {
   }
 
   area = { w: 1, h: 1, x: 0.5, y: 0.5 }
+  /** The part of the screen beside the story text. Here w is the right edge, as in area. */
+  storyArea = { left: 0, w: 1, h: 1, x: 0.5, y: 0.5 }
   private extended = false
   private heightExtended = 0
 
@@ -188,7 +191,25 @@ export class CameraController {
     c.updateProjectionMatrix()
   }
 
-  layout(t: number, intro: IntroState = SETTLED_INTRO) {
+  private placeStory(side: number) {
+    const { width: w, storyArea: a } = this
+    // On low screens the showroom is taller than the window and is cut off at the bottom.
+    const h = Math.min(this.height, innerHeight)
+    // The same shape decides where the text goes. See .chapter-copy.
+    if (w / h <= 0.94) {
+      Object.assign(a, { left: 0, w, x: w / 2, y: h * 0.345, h: h * 0.5 })
+      return w
+    }
+    const width = w * 0.56
+    a.x = T.MathUtils.lerp(w * 0.675, w * 0.305, side)
+    a.left = a.x - width / 2
+    a.w = a.x + width / 2
+    a.y = h * 0.535
+    a.h = h * 0.84
+    return width
+  }
+
+  layout(t: number, intro: IntroState = SETTLED_INTRO, story: StoryState = RESTING_STORY) {
     const { width: w, height: h, camera: c, area, controls } = this
     const portrait = this.mobile && h / w > 1.06
     const span = portrait ? Math.max((4.4 * h) / w, 9.55) : Math.max((8.36 * h) / w, 4.77)
@@ -218,7 +239,28 @@ export class CameraController {
       // A slight push-in marks the moment the layers lock.
       startSpan = lerp(macroSpan, span, k) * (1 - 0.024 * intro.pulse)
     }
+    let startDistance = 4.55
     const cen = this.center
+    if (story.enter > 0 && t < 1) {
+      const k = story.enter
+      const room = this.placeStory(story.side)
+      // A shoe seen at an angle comes closer to the camera, so leave it some space.
+      const scale = Math.min(
+        room / 3.75,
+        this.storyArea.h /
+          (this.productHeight * 1.22 + 0.5 + (this.heightExtended - this.productHeight) * story.spread),
+      )
+      _macroTarget.copy(cen)
+      _macroTarget.y += 0.075 * story.spread
+      _sph.set(d, T.MathUtils.degToRad(90 - story.pitch), T.MathUtils.degToRad(story.yaw))
+      _macroPos.setFromSpherical(_sph).add(_macroTarget)
+      _startTarget.lerp(_macroTarget, k)
+      _startPos.lerp(_macroPos, k)
+      startX = lerp(startX, this.storyArea.x, k)
+      startY = lerp(startY, this.storyArea.y, k)
+      startSpan = lerp(startSpan, h / (scale * story.zoom), k)
+      startDistance = lerp(startDistance, d, k)
+    }
     const target = controls.target.copy(_startTarget).lerp(cen, t)
     c.position.copy(_startPos).lerp(_vec.copy(dir).multiplyScalar(d).add(cen), t)
     if (this.exit && t > 0.54) {
@@ -238,7 +280,7 @@ export class CameraController {
       lerp(startX, area.x, t),
       lerp(startY, area.y, t),
       lerp(startSpan, (this.span * h) / area.h, t),
-      lerp(4.55, d, t),
+      lerp(startDistance, d, t),
     )
   }
 

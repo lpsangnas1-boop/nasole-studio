@@ -70,6 +70,13 @@ The technical checks and observed limits are in VERIFICATION.md. Production asse
 - [x] Refresh the AR files in `public/assets/ar` from the new shoes
 - [ ] Check frame rate and memory on physical phones
 
+## Scroll story
+
+- [x] Five chapters for the shoe in front: form, layers, X-ray, stride and a link to the inspector
+- [x] Still poses for reduced motion and a text version without WebGL
+- [x] Vietnamese letters in the display and text fonts
+- [ ] Check the scroll on physical phones
+
 ## Sharing and AR for iPhone
 
 - [x] Life-size USDZ models and a Quick Look button for iPhone and iPad

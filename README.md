@@ -26,9 +26,10 @@ To run the optional integration checks after building, use the system Chromium a
 ```sh
 npm run test:models
 npm run test:browser
+npm run test:story
 ```
 
-The first harness creates a GLB fixture in memory and uses Vite on loopback port 5179. The second serves the production output on loopback port 4173 and tests the showroom, cart, mobile touch, fallback and transitions. Set CAPTURES to a writable directory for PNG captures.
+The first harness creates a GLB fixture in memory and uses Vite on loopback port 5179. The second serves the production output on loopback port 4173 and tests the showroom, cart, mobile touch, fallback and transitions. The third checks the scroll story on port 4176. The three can run at the same time. Set CAPTURES to a writable directory for PNG captures.
 
 ## Publish
 
@@ -42,6 +43,7 @@ The build adds a page for each shoe at `/shoe/<slug>/`, with its own title, desc
 
 ## Explore
 
+- Scroll down from the showroom for the story of the shoe in front: every angle, its layers, an X-ray and one step. Select a numbered layer to open it in the inspector. Skip to collection passes the story.
 - Swipe or drag horizontally, use the arrow keys or choose a segment below the showroom. Inspect opens the featured product directly. View all 5 leads to a gallery of two lead products and three supporting designs on desktop. Select a swatch to preview another color or click the card to inspect it.
 - In the inspector, drag to orbit, pinch or scroll to zoom, and use the arrow keys for fine rotation. Keys 1–6 select lateral, medial, front, heel, top and outsole. Key 0 resets the camera. The arrows beside the product number cycle through designs while keeping the camera direction and current layer separation.
 - Technology links each numbered annotation to the feature list. Exploded view reveals the carbon shank and two-density core in the four closed shoes. Drift uses four layers. Pick a part in the scene or panel to emphasize it and see its material. Move the slider to zero to reassemble.

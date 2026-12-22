@@ -303,6 +303,19 @@ try {
   })
   await gallery.goto(url)
   await gallery.waitForSelector('.fallback')
+  // The story turns into plain text, without a tall empty scroll area.
+  const plain = await gallery.evaluate(() => ({
+    height: document.getElementById('story').offsetHeight,
+    shown: [...document.querySelectorAll('.chapter-copy')].filter(
+      (n) => n.offsetHeight && getComputedStyle(n).opacity === '1',
+    ).length,
+  }))
+  assert.ok(plain.height < 800, 'static story height ' + plain.height)
+  assert.equal(plain.shown, 4)
+  await gallery.click('#story-inspect')
+  await gallery.waitForSelector('.ready')
+  await gallery.click('#back')
+  await gallery.waitForSelector('body:not(.focus)')
   await gallery.click('#cart')
   await gallery.click('#continue')
   await gallery.waitForSelector('.ready')

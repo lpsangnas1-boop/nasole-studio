@@ -37,6 +37,12 @@ Position is tracked in continuous product steps. The shelf converts each step to
 - `ProductControls` separates verified groups using their saved origins and offsets. Hidden shank and core inserts appear during separation. Each procedural layer owns its tint, with shared texture maps. Selecting a layer attenuates the others. Procedural shoes change color behind a light front that travels from toe to heel. Supplied GLBs and the software path blend by layer, spaced by 45 ms.
 - `Sizing.ts` maps the EU stock keys to the requested display units. The cart always persists EU values. Its dialog checks the clicked element and pointer coordinates before a backdrop dismissal. The undo state and simulated receipt stay local to the open drawer.
 
+## Scroll story
+
+`src/core/story.ts` turns a scroll position into camera angles, layer separation, X-ray and stride. It has no side effects, so each moment looks the same in both scroll directions. `src/ui/Story.ts` measures the chapters, smooths the position and switches the text. `Experience.setStory` applies a moment to the shoe in front, and `transition` starts or ends the inspector from it.
+
+`#home` is sticky inside `#journey`, so its own position is not the top of the page. Use `scrollToSection` for links. Links that would pass several chapters jump instead of scrolling. With reduced motion each chapter is a still pose. Without WebGL the chapters are plain text.
+
 ## Sharing and AR
 
 - `scripts/share-pages.ts` copies the built page to `/shoe/<slug>/` with metadata for that shoe. The copy first moves to the matching `#shoe` address, so the app keeps a single router. `shareUrl` builds these links, and a custom build follows as `#b=`.

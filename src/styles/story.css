@@ -1,0 +1,363 @@
+/* Scroll story. The showroom stays in place while the chapters pass over it. */
+#journey {
+  position: relative;
+}
+#home {
+  position: sticky;
+  top: 0;
+}
+#home:focus,
+main section:focus {
+  outline: none;
+}
+#story {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.focus #story {
+  visibility: hidden;
+}
+.focus #story-nav {
+  display: none;
+}
+.chapter {
+  height: 135vh;
+  height: 135svh;
+}
+.chapter-copy {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  width: min(36vw, 560px);
+  margin-left: var(--pad);
+  padding-top: var(--head);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.38s ease-out,
+    transform 0.6s var(--ease);
+}
+.chapter-right .chapter-copy {
+  width: min(30vw, 480px);
+  margin-left: auto;
+  margin-right: calc(var(--pad) + 40px);
+}
+.chapter.on .chapter-copy,
+.chapter:focus-within .chapter-copy {
+  opacity: 1;
+  transform: none;
+}
+.chapter.on a,
+.chapter.on button {
+  pointer-events: auto;
+}
+.chapter h2 {
+  font-size: clamp(48px, min(6.4vw, 11svh), 108px);
+  line-height: 1.015;
+  margin: clamp(14px, 2.4svh, 26px) 0 clamp(14px, 2.2svh, 24px);
+}
+/* Capitals with accents need more room between the lines. */
+:lang(vi) .chapter h2 {
+  line-height: 1.24;
+}
+.chapter p {
+  max-width: 41ch;
+  font-size: clamp(14px, 1.06vw, 17px);
+  line-height: 1.56;
+  color: #bdbdba;
+}
+.chapter .hero-links {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.chapter .hero-links > * {
+  white-space: nowrap;
+}
+.chapter .hero-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.chapter .hero-links a svg {
+  width: 17px;
+  transform: rotate(90deg);
+  color: var(--acid);
+}
+#story-layer-list,
+#story-phases {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font: 500 12px/1.4 var(--mono);
+  color: #a3a4a0;
+}
+#story-layer-list {
+  display: none;
+  counter-reset: layer;
+}
+#story-layer-list li:before {
+  counter-increment: layer;
+  content: counter(layer, decimal-leading-zero) ' ';
+  color: var(--acid);
+}
+#story-phases {
+  gap: 0;
+  width: min(100%, 400px);
+}
+#story-phases li {
+  flex: 1;
+  padding-top: 10px;
+  border-top: 2px solid var(--border);
+  transition:
+    color 0.2s,
+    border-color 0.2s;
+}
+#story-phases li.on {
+  color: var(--text);
+  border-color: var(--acid);
+}
+#story-nav {
+  position: absolute;
+  z-index: 2;
+  right: calc(var(--pad) - 16px);
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  padding-top: var(--head);
+  pointer-events: none;
+}
+#story-steps {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#story-steps button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+#story-steps button:before {
+  content: '';
+  width: 3px;
+  height: 24px;
+  background: #ffffff4d;
+  transform: skewX(-12deg);
+  transition:
+    background 0.25s,
+    height 0.25s;
+}
+#story-steps button[aria-current='step']:before {
+  background: var(--acid);
+  height: 36px;
+}
+#story-nav a {
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+#story-nav a svg {
+  width: 17px;
+  height: 17px;
+  transform: rotate(90deg);
+}
+#hero,
+#rail,
+#swipe,
+#replay,
+#loading,
+.shade,
+#story-nav,
+.stage:after {
+  transition: opacity 0.35s ease-out;
+}
+#story-nav,
+.stage:after,
+.telling:not(.focus) :is(#hero, #rail, #swipe, #replay, #loading, .shade) {
+  opacity: 0;
+}
+.telling:not(.focus) :is(#hero, #rail, #swipe, #replay) * {
+  pointer-events: none;
+}
+.telling:not(.focus) :is(#swipe, #replay) {
+  visibility: hidden;
+}
+.telling:not(.focus) #story-nav {
+  opacity: 1;
+}
+.telling:not(.focus) :is(#story-steps button, #story-nav a) {
+  pointer-events: auto;
+}
+.telling #showroom {
+  cursor: default;
+}
+/* A cool tone behind the X-ray. Only its opacity changes, so the page is not repainted. */
+.stage:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 62% 76% at 34% 42%, #17303f, #0b141b 60%, #08090b);
+}
+body.telling:not(.focus):has(.chapter-right.on) .stage:after {
+  opacity: 1;
+}
+/* Without WebGL the chapters are a plain list under the gallery. */
+.fallback:not(.focus) #home {
+  position: relative;
+}
+.fallback #story-nav {
+  display: none;
+}
+.fallback #story {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 40px 28px;
+  padding: 64px var(--pad);
+}
+.fallback .chapter,
+.fallback .chapter-copy {
+  height: auto;
+}
+.fallback .chapter-copy {
+  position: static;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  opacity: 1;
+  transform: none;
+}
+.fallback .chapter h2 {
+  font-size: 34px;
+}
+.fallback #story :is(a, button) {
+  pointer-events: auto;
+}
+/* The stride only makes sense with the moving shoe. */
+.fallback .chapter:has(#story-phases) {
+  display: none;
+}
+.fallback #story-layer-list {
+  display: flex;
+}
+@media (max-aspect-ratio: 94/100) {
+  .chapter-copy,
+  .chapter-right .chapter-copy {
+    width: auto;
+    max-width: 620px;
+    margin-inline: var(--pad);
+    padding-bottom: calc(66px + env(safe-area-inset-bottom));
+    justify-content: flex-end;
+  }
+  .chapter h2 {
+    font-size: min(13.5vw, 7.2svh);
+    margin: 10px 0;
+  }
+  .chapter h2 br {
+    display: none;
+  }
+  .chapter p {
+    font-size: clamp(14px, 3.6vw, 17px);
+    line-height: 1.45;
+  }
+  #story-layer-list {
+    display: flex;
+    margin-top: 12px;
+  }
+  #story-phases {
+    margin-top: 14px;
+  }
+  .stage:after {
+    background: radial-gradient(ellipse 100% 48% at 50% 34%, #17303f, #0b141b 62%, #08090b);
+  }
+  #story-nav {
+    inset-inline: calc(var(--pad) - 14px);
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  #story-steps {
+    height: auto;
+    flex: 0 1 180px;
+    min-width: 0;
+    flex-direction: row;
+  }
+  #story-steps button {
+    flex: 1;
+    width: auto;
+  }
+  #story-steps button:before,
+  #story-steps button[aria-current='step']:before {
+    width: min(24px, 72%);
+    height: 3px;
+  }
+  #story-nav a {
+    position: static;
+    font-size: 11px;
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 94/100) {
+  .chapter-copy {
+    width: 40vw;
+  }
+  .chapter-right .chapter-copy {
+    width: 37vw;
+    padding-top: calc(var(--head) + 10px);
+    justify-content: flex-start;
+  }
+  .chapter h2 {
+    font-size: min(44px, 10.4svh);
+    margin: 6px 0;
+  }
+  .chapter p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  /* The link to the collection is already in the corner. */
+  .chapter .hero-links a {
+    display: none;
+  }
+  #story-phases,
+  .chapter .hero-links {
+    margin-top: 10px;
+  }
+  #story-steps button {
+    height: 34px;
+  }
+  #story-steps button:before {
+    height: 18px;
+  }
+  #story-steps button[aria-current='step']:before {
+    height: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chapter-copy,
+  #story-nav,
+  .stage:after {
+    transition: none;
+    transform: none;
+  }
+}

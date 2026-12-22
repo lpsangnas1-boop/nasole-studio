@@ -10,6 +10,7 @@ import { CameraController } from '../controllers/CameraController'
 import { applyColors, layers, materialsOf, recolor, separate } from '../controllers/ProductControls'
 import { HotspotManager } from '../controllers/HotspotManager'
 import { duration, motion, reduced } from './motion'
+import { RESTING_STORY, type StoryState } from './story'
 import { INTRO_DURATION, SETTLED_INTRO, sampleIntro, type IntroState } from './intro'
 import {
   loadQuality,
@@ -59,6 +60,11 @@ export class Experience {
   studio = new StudioController()
   private introActive = false
   private introState: IntroState = SETTLED_INTRO
+  private story: StoryState = RESTING_STORY
+  private scrolling = false
+  /** The shoe that the story has posed. */
+  private told?: World['mounts'][number]
+  private chooseLayer: (layer: Layer) => void = () => {}
   private cameraAnimation?: gsap.core.Timeline
   private observer: ResizeObserver
   private resources?: ResourceManager
@@ -94,6 +100,11 @@ export class Experience {
   get current() {
     this.world.ensure(this.orbit.current)
     return this.world.mounts[this.orbit.current]
+  }
+
+  /** How far the shoe has left the showroom, in the inspector or in the story. */
+  private get presence() {
+    return Math.max(this.amount.focus, this.story.enter)
   }
 
   redraw = () => {
@@ -158,7 +169,7 @@ export class Experience {
       this.rig.resize(w, h)
       if (this.amount.focus === 1 && this.rig.controls.enabled)
         this.rig.matchProduct(...this.heights(this.current))
-      else this.rig.layout(this.amount.focus, this.introState)
+      else this.rig.layout(this.amount.focus, this.introState, this.story)
       this.redraw()
     }
     this.observer = new ResizeObserver(resize)
@@ -183,8 +194,12 @@ export class Experience {
     await this.warmup.finish()
     if (this.disposed) return
     // Some drivers finish a program only when it first draws. Do that before the intro too.
+    // Part the lead shoe for this one frame, so that its inner layers are drawn as well.
+    const lead = this.world.mounts[0]
+    separate(lead, 0.5)
     this.renderer.shadowMap.needsUpdate = true
     this.renderer.render(this.world.scene, this.rig.camera)
+    separate(lead, 0)
     this.hydrateTimer = window.setTimeout(this.warmHologram, 500)
   }
 
@@ -257,19 +272,19 @@ export class Experience {
 
   private shadowsActive() {
     return (
-      !this.software && this.quality.shadows && !(this.amount.focus > 0 && this.studio.mode === 'xray')
+      !this.software && this.quality.shadows && !(this.presence > 0 && this.studio.mode === 'xray')
     )
   }
 
   private get livelyShowroom() {
-    return this.quality.effects && this.amount.focus < 0.5
+    return this.quality.effects && this.presence < 0.5
   }
 
   private syncAtmosphere() {
     const { stage, lights, pulse } = this.introState
     const ring = this.pulse.value < 1 ? Math.sin(Math.PI * this.pulse.value) : 0
     const level = this.quality.effects
-      ? stage * lights * (1 - T.MathUtils.smoothstep(this.amount.focus, 0, 0.45))
+      ? stage * lights * (1 - T.MathUtils.smoothstep(this.presence, 0, 0.45))
       : 0
     const buffer = this.renderer.domElement
     this.world.atmosphere?.set(level, Math.max(ring, pulse), buffer.height, this.introState.wave)
@@ -455,13 +470,67 @@ export class Experience {
         -1.9 + 3.8 * (state.progress / 0.6),
       )
     }
-    this.world.pose(this.orbit.position, focus, state)
-    this.studio.applyLighting(this.world, focus)
+    this.poseStory()
+    this.world.pose(this.orbit.position, this.presence, state)
+    this.studio.applyLighting(this.world, this.presence)
     this.syncShadowState()
     this.lightRing(this.orbit.current)
     this.syncAtmosphere()
-    this.rig.layout(focus, state)
+    this.rig.layout(focus, state, this.story)
     this.redraw()
+  }
+
+  /** Show one moment of the scroll story. Choosing a labeled layer calls back. */
+  setStory(state: StoryState, choose: (layer: Layer) => void) {
+    this.chooseLayer = choose
+    const same = (Object.keys(state) as (keyof StoryState)[]).every((k) => state[k] === this.story[k])
+    this.scrolling = !same
+    if (same && (!this.told || this.told === this.current)) return
+    this.story = state
+    this.layout()
+  }
+
+  /** Apply layers, X-ray and stride. They ease back to a whole shoe as the inspector opens. */
+  private poseStory() {
+    const { story } = this
+    const keep = 1 - this.amount.focus
+    const slot = this.current
+    if (this.told && (this.told !== slot || !story.enter || !keep)) this.endStory()
+    if (!story.enter || !keep) return
+    if (this.told !== slot) {
+      this.told = slot
+      this.rig.configure(...this.heights(slot))
+    }
+    const spread = story.spread * keep
+    if (spread !== this.amount.spread) {
+      this.amount.spread = spread
+      this.fractions = separate(slot, spread)
+    }
+    shoeEffects(slot.model)?.setGlow(0.4 * spread, spread)
+    const mode = story.xray && keep === 1 ? 'xray' : 'dark'
+    if (mode !== this.studio.mode)
+      this.studio.apply(this.world, slot, mode, story.enter, spread, this.redraw)
+    const level = story.stride * keep
+    if (level || this.stride !== NEUTRAL_STRIDE)
+      this.applyFlexPose(
+        slot,
+        level ? blendStride(sampleStride(story.phase), level) : NEUTRAL_STRIDE,
+      )
+    const labels = story.spread > 0.8 && keep === 1
+    if (labels && this.pins.empty) this.pins.labels(slot, (layer) => this.chooseLayer(layer))
+    else if (!labels && !this.pins.empty) this.pins.clear()
+  }
+
+  private endStory() {
+    const slot = this.told
+    if (!slot) return
+    this.told = undefined
+    this.pins.clear()
+    this.amount.spread = 0
+    this.fractions = separate(slot, 0)
+    shoeEffects(slot.model)?.setGlow(0, 0)
+    this.applyFlexPose(slot, NEUTRAL_STRIDE)
+    if (this.studio.mode !== 'dark') this.studio.reset(this.world)
   }
 
   intro(done: () => void, onStep?: (state: IntroState) => void) {
@@ -500,7 +569,8 @@ export class Experience {
     this.cameraAnimation?.progress(1)
   }
 
-  transition(index: number, into: boolean, done: () => void) {
+  /** Open or leave the inspector. The camera starts from or returns to the given story moment. */
+  transition(index: number, into: boolean, done: () => void, story?: StoryState) {
     this.cameraAnimation?.kill()
     this.activeClip?.cancel()
     this.activeClip = undefined
@@ -513,6 +583,8 @@ export class Experience {
       this.closeIntro()
     }
     if (!into) this.studio.reset(this.world, this.amount.spread)
+    this.story = story ?? RESTING_STORY
+    if (!this.story.enter) this.endStory()
     const slot = this.world.ensure(index)
     this.world.setAccentColor(slot.p.colorways[0].colors.accent)
     this.rig.enable(false)
@@ -523,6 +595,7 @@ export class Experience {
     if (reduced.matches) {
       this.orbit.position = this.orbit.target
       this.amount.focus = into ? 1 : 0
+      this.settle(into)
       this.layout()
       this.rig.captureExit(false)
       this.rig.enable(into)
@@ -533,6 +606,7 @@ export class Experience {
     const timeline = gsap.timeline({
       onUpdate: this.layout,
       onComplete: () => {
+        this.settle(into)
         this.layout()
         this.rig.captureExit(false)
         this.rig.enable(into)
@@ -557,6 +631,13 @@ export class Experience {
     )
   }
 
+  /** The inspector poses the shoe itself, so nothing of the story may remain under it. */
+  private settle(into: boolean) {
+    if (!into) return
+    this.endStory()
+    this.story = RESTING_STORY
+  }
+
   color(index: number, variant: number) {
     const slot = this.world.ensure(index)
     this.studio.clearStyle(slot, this.amount.spread)
@@ -564,7 +645,7 @@ export class Experience {
     const accent = slot.p.colorways[variant]?.colors.accent
     if (accent) {
       this.world.setAccentColor(accent)
-      this.studio.applyLighting(this.world, this.amount.focus)
+      this.studio.applyLighting(this.world, this.presence)
     }
   }
 
@@ -573,7 +654,7 @@ export class Experience {
     this.studio.clearStyle(slot, this.amount.spread)
     applyColors(slot, palette, this.redraw, animate)
     this.world.setAccentColor(palette.accent)
-    this.studio.applyLighting(this.world, this.amount.focus)
+    this.studio.applyLighting(this.world, this.presence)
   }
 
   setStudioMode(mode: StudioMode) {
@@ -810,7 +891,8 @@ export class Experience {
       const motionActive =
         this.orbit.dragging ||
         this.orbit.position !== this.orbit.target ||
-        !!this.cameraAnimation?.isActive()
+        !!this.cameraAnimation?.isActive() ||
+        this.scrolling
       if (motionActive !== this.moving) {
         this.moving = motionActive
         this.renderer.setPixelRatio(this.moving ? 0.52 : this.quality.maxDpr)
@@ -823,7 +905,7 @@ export class Experience {
     const pose = rig.angles()
     if (this.amount.focus > 0 && this.anglesEl) this.anglesEl.textContent = pose.text
     this.renderScene(clampedDt, pose)
-    this.pins.update(this.current, rig)
+    this.pins.update(this.current, rig, this.told ? rig.storyArea : rig.area)
     this.meter.drawn()
     const { render, memory } = r.info
     Object.assign(this.stats, {
@@ -836,7 +918,8 @@ export class Experience {
 
   private renderScene(dt: number, pose: { azimuth: number; elevation: number }) {
     const { renderer: r, world, rig } = this
-    const { focus, spread } = this.amount
+    const { spread } = this.amount
+    const focus = this.presence
     world.inspection.update(
       focus,
       pose.elevation,
@@ -895,7 +978,7 @@ export class Experience {
   // Continuous motion: dust in the showroom at up to 30 fps, and the scan that runs
   // through an X-ray or separated shoe.
   private animateAmbient(dt: number) {
-    if (this.quality.effects && this.amount.focus > 0) {
+    if (this.quality.effects && this.presence > 0) {
       if (shoeEffects(this.current.model)?.tick(dt)) this.redraw()
     }
     if (!this.livelyShowroom || reduced.matches || !this.world.atmosphere?.visible) return
